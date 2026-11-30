@@ -114,6 +114,8 @@ class GeminiOcrService
             return ['success' => false, 'error' => 'Konten OCR atau gambar halaman 1 kosong.'];
         }
 
+        $cropped = $this->cropTopImageRegion($imageBytes, $mimeType);
+
         $basePrompt = $this->buildExtractionPrompt($filename);
         $fullPrompt = $basePrompt
             . "\nNOTE: Document number near the top may be handwritten/garbled in OCR text; inspect the attached page-1 image carefully for accurate nomor_dokumen_polinema and nomor_dokumen_mitra."
@@ -127,8 +129,8 @@ class GeminiOcrService
                         ['text' => $fullPrompt],
                         [
                             'inline_data' => [
-                                'mime_type' => $mimeType,
-                                'data' => base64_encode($imageBytes),
+                                'mime_type' => $cropped['mime_type'],
+                                'data' => base64_encode($cropped['data']),
                             ],
                         ],
                     ],
@@ -150,6 +152,8 @@ class GeminiOcrService
             return ['success' => false, 'error' => 'Konfigurasi API atau gambar tidak tersedia.'];
         }
 
+        $cropped = $this->cropTopImageRegion($imageBytes, $mimeType);
+
         $payload = [
             'contents' => [
                 [
@@ -159,8 +163,8 @@ class GeminiOcrService
                         ],
                         [
                             'inline_data' => [
-                                'mime_type' => $mimeType,
-                                'data' => base64_encode($imageBytes),
+                                'mime_type' => $cropped['mime_type'],
+                                'data' => base64_encode($cropped['data']),
                             ],
                         ],
                     ],
@@ -170,6 +174,69 @@ class GeminiOcrService
         ];
 
         return $this->executeGeminiRequest($payload, $apiKey);
+    }
+
+    /**
+     * Crop the top region of the Page-1 image and cap width to minimize vision tokens
+     * while preserving handwritten document numbers near the header.
+     *
+     * @return array{data: string, mime_type: string}
+     */
+    public function cropTopImageRegion(
+        string $imageBytes,
+        string $mimeType = 'image/jpeg',
+        float $topRatio = 0.40,
+        int $maxWidth = 1200
+    ): array {
+        if ($imageBytes === '' || !function_exists('imagecreatefromstring')) {
+            return ['data' => $imageBytes, 'mime_type' => $mimeType];
+        }
+
+        $srcImage = @imagecreatefromstring($imageBytes);
+        if (!$srcImage) {
+            return ['data' => $imageBytes, 'mime_type' => $mimeType];
+        }
+
+        $origWidth = imagesx($srcImage);
+        $origHeight = imagesy($srcImage);
+        if ($origWidth <= 0 || $origHeight <= 0) {
+            return ['data' => $imageBytes, 'mime_type' => $mimeType];
+        }
+
+        $ratio = max(0.15, min(1.0, $topRatio));
+        $cropHeight = max(1, (int) round($origHeight * $ratio));
+
+        $cropped = @imagecrop($srcImage, [
+            'x' => 0,
+            'y' => 0,
+            'width' => $origWidth,
+            'height' => $cropHeight,
+        ]);
+
+        if (!$cropped) {
+            return ['data' => $imageBytes, 'mime_type' => $mimeType];
+        }
+
+        $targetImage = $cropped;
+        if ($maxWidth > 0 && $origWidth > $maxWidth) {
+            $scaled = @imagescale($cropped, $maxWidth, -1, IMG_BICUBIC);
+            if ($scaled) {
+                $targetImage = $scaled;
+            }
+        }
+
+        ob_start();
+        $encoded = imagejpeg($targetImage, null, 85);
+        $jpegBytes = ob_get_clean();
+
+        if (!$encoded || !is_string($jpegBytes) || $jpegBytes === '') {
+            return ['data' => $imageBytes, 'mime_type' => $mimeType];
+        }
+
+        return [
+            'data' => $jpegBytes,
+            'mime_type' => 'image/jpeg',
+        ];
     }
 
     /**
