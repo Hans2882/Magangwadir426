@@ -46,10 +46,7 @@ class GeminiOcrService
                     ]
                 ]
             ],
-            'generationConfig' => [
-                'temperature' => 0.1,
-                'response_mime_type' => 'application/json',
-            ]
+            'generationConfig' => $this->defaultGenerationConfig(),
         ];
 
         return $this->executeGeminiRequest($payload, $apiKey);
@@ -71,16 +68,13 @@ class GeminiOcrService
             return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
         }
 
-        if (empty($rawText)) {
+        $cleanText = $this->compactOcrText($rawText);
+        if ($cleanText === '') {
             return ['success' => false, 'error' => 'Teks mentah hasil OCR kosong.'];
         }
 
         $basePrompt = $this->buildExtractionPrompt($filename);
-        $fullPrompt = $basePrompt . "\n\nBerikut adalah teks mentah hasil ekstraksi OCR dokumen secara lokal ({$sourceHint}):\n"
-                    . "--- AWAL TEKS DOKUMEN ---\n"
-                    . $rawText . "\n"
-                    . "--- AKHIR TEKS DOKUMEN ---\n\n"
-                    . "Petakan dan lengkapi seluruh field JSON di atas berdasarkan teks dokumen ini!";
+        $fullPrompt = $basePrompt . "\n\nDOC TEXT ({$sourceHint}):\n" . $cleanText;
 
         $payload = [
             'contents' => [
@@ -92,79 +86,122 @@ class GeminiOcrService
                     ]
                 ]
             ],
-            'generationConfig' => [
-                'temperature' => 0.1,
-                'response_mime_type' => 'application/json',
-            ]
+            'generationConfig' => $this->defaultGenerationConfig(),
         ];
 
         return $this->executeGeminiRequest($payload, $apiKey);
     }
 
     /**
-     * Builds the standard JSON schema and extraction prompt for Indonesian cooperation documents.
+     * Builds a token-efficient JSON extraction prompt for Indonesian cooperation documents.
      */
     protected function buildExtractionPrompt(string $filename = ''): string
     {
-        $kategoriList = \App\Models\MasterMitraIku::pluck('kategori', 'id')->toArray();
-        $bidangList = \App\Models\MasterKegiatan::pluck('bidang_kerjasama', 'id')->toArray();
-        $jenisDokumenList = \App\Models\JenisDokumen::pluck('nama', 'id')->toArray();
-        $jurusanList = \App\Models\MasterJurusan::pluck('nama_jurusan', 'id')
-            ->map(fn ($name) => trim((string) $name))
-            ->toArray();
-        $prodiList = \App\Models\MasterProgramStudi::pluck('nama_prodi', 'id')
-            ->map(fn ($name) => trim((string) $name))
-            ->toArray();
-        
-        $kategoriString = json_encode($kategoriList, JSON_UNESCAPED_UNICODE);
-        $bidangString = json_encode($bidangList, JSON_UNESCAPED_UNICODE);
-        $jenisDokumenString = json_encode($jenisDokumenList, JSON_UNESCAPED_UNICODE);
-        $jurusanString = json_encode($jurusanList, JSON_UNESCAPED_UNICODE);
-        $prodiString = json_encode($prodiList, JSON_UNESCAPED_UNICODE);
+        $kategoriMap = $this->formatCompactMap(\App\Models\MasterMitraIku::pluck('kategori', 'id')->toArray());
+        $bidangMap = $this->formatCompactMap(\App\Models\MasterKegiatan::pluck('bidang_kerjasama', 'id')->toArray());
 
-        $prompt = "You are a highly accurate data extraction assistant. Analyze the attached Indonesian cooperation document (MoU, MoA, IA, PKS, or Laporan Kegiatan/Case Study). Extract the following information and return it strictly as a single, valid JSON object, with no markdown formatting, no preamble, and no extra braces.\n"
-                . "Use exactly these keys:\n"
-                . "- nomor_dokumen_polinema (String, the first document number at the top, usually containing PL2, or the 'Surat Tugas' number for activity reports)\n"
-                . "- nomor_dokumen_mitra (String, the second document number at the top, belonging to the partner. Leave blank for activity reports)\n"
-                . "- tanggal_awal (Date in YYYY-MM-DD format, the start date, signing date, or the date of the activity)\n"
-                . "- tanggal_akhir (Date in YYYY-MM-DD format. FIRST, search the document thoroughly for any explicit end date, expiration date, or duration/validity clause, e.g. 'berlaku sampai...', 'sampai dengan...', 'berlaku hingga...', 'berlaku selama X tahun/bulan', or 'jangka waktu X tahun'. If the document explicitly states an end date or a duration in years/months, calculate that exact date from tanggal_awal (e.g. if start date is 2026-10-27 and duration is 'jangka waktu 5 (lima) tahun', tanggal_akhir is 2031-10-27). If and only if the document contains NO mention of an end date or validity duration whatsoever: for IA documents, fallback to 1 year after tanggal_awal; for other documents, return null)\n"
-                . "- judul (String, the specific title or subject of the agreement or activity. For agreements, include text AFTER 'TENTANG'. For reports, include the main activity title)\n"
-                . "- nama_mitra (String, the name of the external partner organization or university)\n"
-                . "- alamat_mitra (String, the full address of the partner organization. If not explicitly mentioned in the document, use your world knowledge to find and provide their official headquarters address)\n"
-                . "- email_mitra (String, the email address of the partner organization, if mentioned)\n"
-                . "- telepon_mitra (String, the phone number of the partner organization, if mentioned)\n"
-                . "- nama_negara (String, guess the country of the partner based on context/address, e.g. 'Indonesia', 'Malaysia')\n"
-                . "- nama_provinsi (String, the province of the partner. If not explicitly mentioned in the document, use your world knowledge to determine it based on the partner's city or headquarters location)\n"
-                . "- nama_kota (String, the city of the partner. If not explicitly mentioned in the document, use your world knowledge to determine it based on the partner's official headquarters location)\n"
-                . "- kategori_id (Integer or null, guess the category ID of the partner based on their name. Use ONLY one of the keys from this exact mapping: $kategoriString. Context for the categories:\n"
-                . "  - 'perusahaan swasta' includes perusahaan nasional, multinasional, startup, UMKM, dst.\n"
-                . "  - 'lembaga/organisasi nirlaba' includes world-class non-profits, universities, research institutions.\n"
-                . "  - 'institusi/organisasi multilateral' includes PBB, UNICEF, dsb.\n"
-                . "  - 'instansi Pemerintah, BUMN, atau BUMD' includes government agencies, regional government, state-owned enterprises.)\n"
-                . "- bidang_id (Integer or null, guess the collaboration field (Bidang Kerjasama) based on the document title and content. Use ONLY one of the keys from this exact mapping: $bidangString)\n"
-                . "- jenis_dokumen_id (Integer or null, classify the document type strictly based on title, heading, and content. Use ONLY one of the keys from this exact mapping: $jenisDokumenString.\n"
-                . "  Classification guide:\n"
-                . "  * 1 (MoU) if titled 'NOTA KESEPAHAMAN' or 'MEMORANDUM OF UNDERSTANDING'.\n"
-                . "  * 7 (LoI) if titled 'LETTER OF INTENT' or 'SURAT PERNYATAAN KEHENDAK'.\n"
-                . "  * 3 (PKS) if titled 'PERJANJIAN KERJA SAMA', 'PERJANJIAN KERJASAMA', or 'SURAT PERJANJIAN'.\n"
-                . "  * 2 (MoA) if titled 'MEMORANDUM OF AGREEMENT' or 'MOA'.\n"
-                . "  * 5 (SPK) if titled 'SURAT PERJANJIAN KERJA' or 'SPK'.\n"
-                . "  * 6 (LoC) if titled 'LETTER OF COLLABORATION'.\n"
-                . "  * 4 (IA) if titled 'IMPLEMENTATION ARRANGEMENT', 'IA', or 'PENGATURAN PELAKSANAAN'.)\n"
-                . "- detected_category (String, exactly 'MoU', 'PKS', or 'IA' representing the main category)\n"
-                . "- detected_reason (String, 1 concise sentence in Indonesian explaining why this document type was chosen)\n"
-                . "- jenis (String, guess the scope or Cakupan (DN/LN) based on the partner's country. Must be EXACTLY 'Dalam Negeri' if the partner is from Indonesia, or 'Luar Negeri' if the partner is from outside Indonesia)\n"
-                . "- link_laporan_kegiatan (String, a URL or link mentioned in the document referring to an activity report, Google Drive, or evidence link, otherwise null)\n"
-                . "- prodi_ids (Array of Integers, match every 'Program Studi' or 'Prodi' mentioned anywhere in the document—including title, TENTANG section, or Korespondensi—strictly to keys from this exact mapping: $prodiString. Note: if the document mentions 'Kampus Kediri', 'Kampus Lumajang', or 'Kampus Pamekasan', match to the corresponding entry ending with 'Kediri', 'Lumajang', or 'Pamekasan' without the word 'Kampus'. Standardize D-III/D3 and D-IV/D4 -> 'Sarjana Terapan'. Return [] if none mentioned)\n"
-                . "- jurusan_ids (Array of Integers, match any 'Jurusan' mentioned in the document or directly implied by the matched prodis strictly to keys from this exact mapping: $jurusanString. Return [] if none)\n"
-                . "- prodis (Array of Strings, fallback list of 'Program Studi' / 'Prodi' names mentioned in the document without the word 'Program Studi'/'Prodi'/'Kampus', standardizing 'D-III' -> 'D3' and 'D-IV'/'D4' -> 'Sarjana Terapan')\n"
-                . "- jurusans (Array of Strings, fallback list of 'Jurusan' names mentioned in the document)\n";
+        $prompt = "Extract Indonesian cooperation document (MoU/MoA/PKS/SPK/LoC/LoI/IA/Report) to JSON (null if absent). Keys:\n"
+            . "- nomor_dokumen_polinema: str (1st doc number at top, usually has PL2, or Surat Tugas)\n"
+            . "- nomor_dokumen_mitra: str (2nd doc number for partner; null for reports)\n"
+            . "- tanggal_awal: YYYY-MM-DD (start/signing/activity date)\n"
+            . "- tanggal_akhir: YYYY-MM-DD (find explicit end date or calculate from duration clause e.g. 'selama 5 tahun' from tanggal_awal; if none: IA=+1 year, others=null)\n"
+            . "- judul: str (subject after 'TENTANG', or activity title)\n"
+            . "- nama_mitra: str (partner org name)\n"
+            . "- alamat_mitra,nama_kota,nama_provinsi,nama_negara: str (from doc, else official HQ knowledge)\n"
+            . "- email_mitra,telepon_mitra,link_laporan_kegiatan: str\n"
+            . "- kategori_id: int from [{$kategoriMap}] (1=private/UMKM, 2=nonprofit/univ, 3=multilateral, 4=gov/BUMN/BUMD)\n"
+            . "- bidang_id: int from [{$bidangMap}]\n"
+            . "- jenis_dokumen_id: int (1:MoU/Nota Kesepahaman, 2:MoA, 3:PKS/Perjanjian Kerja Sama/Kerjasama, 4:IA/Implementation Arrangement, 5:SPK/Surat Perjanjian Kerja, 6:LoC/Letter of Collaboration, 7:LoI/Letter of Intent)\n"
+            . "- jenis: 'Dalam Negeri'|'Luar Negeri'\n"
+            . "- prodis: str[] (Program Studi names only, keep campus suffix e.g. Kediri/Lumajang/Pamekasan if written, normalize D-IV/D4->'Sarjana Terapan', D-III->'D3')\n"
+            . "- jurusans: str[] (Jurusan names if explicitly stated)\n";
 
-        if (!empty($filename)) {
-            $prompt .= "\nIMPORTANT HINT: The filename is '{$filename}'. Pay close attention to acronyms in the filename (like SMA vs SMK). Use the filename to correct or double-check the partner's name if the document scan is blurry or ambiguous.";
+        if ($filename !== '') {
+            $prompt .= "Filename hint: '{$filename}' (verify acronyms e.g. SMA vs SMK).";
         }
 
         return $prompt;
+    }
+
+    /**
+     * Shared generation configuration with low thinking level to cut thoughtsTokenCount.
+     */
+    protected function defaultGenerationConfig(): array
+    {
+        return [
+            'temperature' => 0.1,
+            'response_mime_type' => 'application/json',
+            'thinkingConfig' => [
+                'thinkingLevel' => 'LOW',
+            ],
+        ];
+    }
+
+    /**
+     * Format id => label map compactly as id:label|id:label to minimize JSON punctuation tokens.
+     */
+    protected function formatCompactMap(array $items): string
+    {
+        $parts = [];
+        foreach ($items as $id => $label) {
+            $cleanLabel = trim((string) $label);
+            if ($cleanLabel !== '') {
+                $parts[] = "{$id}:{$cleanLabel}";
+            }
+        }
+
+        return implode('|', $parts);
+    }
+
+    /**
+     * Strip page footers, decorative lines, and excessive whitespace from local OCR text.
+     */
+    public function compactOcrText(string $rawText, int $maxChars = 12000): string
+    {
+        $text = str_replace(["\r\n", "\r"], "\n", $rawText);
+        $text = preg_replace('/^\s*Hal\.?\s*\d+\s*dari\s*\d+(\s*lembar)?\s*$/im', '', $text);
+        $text = preg_replace('/^\s*Paraf\b.*$/im', '', (string) $text);
+        $text = preg_replace('/^\s*Pihak\s*I\s*\|?\s*Pihak\s*II\s*$/im', '', (string) $text);
+        $text = preg_replace('/^[\s=\-_.*|]{4,}$/m', '', (string) $text);
+        $text = preg_replace('/[ \t]{2,}/', ' ', (string) $text);
+        $text = preg_replace('/\n{2,}/', "\n", (string) $text);
+        $text = trim((string) $text);
+
+        if (strlen($text) > $maxChars) {
+            $headLen = (int) floor($maxChars * 0.65);
+            $tailLen = $maxChars - $headLen;
+            $text = substr($text, 0, $headLen) . "\n...\n" . substr($text, -$tailLen);
+        }
+
+        return $text;
+    }
+
+    /**
+     * Generate a concise Indonesian detection reason locally without consuming AI output tokens.
+     */
+    public function buildDetectedReason(?int $docId, string $category, ?string $title = null): string
+    {
+        $docLabel = match ($docId) {
+            1 => 'MoU (Nota Kesepahaman)',
+            7 => 'LoI (Letter of Intent)',
+            2 => 'MoA (Memorandum of Agreement)',
+            3 => 'PKS (Perjanjian Kerja Sama)',
+            5 => 'SPK (Surat Perjanjian Kerja)',
+            6 => 'LoC (Letter of Collaboration)',
+            4 => 'IA (Implementation Arrangement)',
+            default => $category,
+        };
+
+        $shortTitle = trim((string) $title);
+        if ($shortTitle !== '') {
+            if (mb_strlen($shortTitle) > 90) {
+                $shortTitle = mb_substr($shortTitle, 0, 87) . '...';
+            }
+
+            return "Teridentifikasi sebagai {$docLabel} berdasarkan isi/judul dokumen (\"{$shortTitle}\").";
+        }
+
+        return "Teridentifikasi sebagai {$docLabel} berdasarkan struktur dan isi dokumen.";
     }
 
     /**
@@ -365,7 +402,7 @@ class GeminiOcrService
                     $user = \Illuminate\Support\Facades\Auth::user();
                     $isDosenUser = (bool) $user?->isDosen();
 
-                    // Tetapkan ai_detected_category sesuai deteksi dokumen yang sebenarnya
+                    // Tetapkan ai_detected_category dan ai_detected_reason secara lokal (hemat output token)
                     $actualDetectedCategory = $detectedCategory ?? match ($detectedDocId) {
                         1, 7 => 'MoU',
                         2, 3, 5, 6 => 'PKS',
@@ -374,9 +411,10 @@ class GeminiOcrService
                     };
                     $set('ai_detected_category', $actualDetectedCategory);
 
-                    if (!empty($data['detected_reason'])) {
-                        $set('ai_detected_reason', $data['detected_reason']);
-                    }
+                    $detectedReason = !empty($data['detected_reason'])
+                        ? (string) $data['detected_reason']
+                        : $service->buildDetectedReason($detectedDocId, $actualDetectedCategory, $data['judul'] ?? null);
+                    $set('ai_detected_reason', $detectedReason);
 
                     // Tentukan nilai field jenis_dokumen_id pada formulir
                     if ($isIaContext || $isDosenUser) {

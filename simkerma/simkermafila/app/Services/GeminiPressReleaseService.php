@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\JenisDokumen;
 use App\Models\Kerjasama;
 use App\Models\MasterJurusan;
 use App\Models\MasterKegiatan;
@@ -120,42 +119,45 @@ class GeminiPressReleaseService
             return ['success' => false, 'error' => 'Teks artikel berita kosong.'];
         }
 
-        $kategoriList = MasterMitraIku::pluck('kategori', 'id')->toArray();
-        $bidangList = MasterKegiatan::pluck('bidang_kerjasama', 'id')->toArray();
-        $jenisDokumenList = JenisDokumen::pluck('nama', 'id')->toArray();
+        $formatMap = function (array $items): string {
+            $parts = [];
+            foreach ($items as $id => $label) {
+                $clean = trim((string) $label);
+                if ($clean !== '') {
+                    $parts[] = "{$id}:{$clean}";
+                }
+            }
+            return implode('|', $parts);
+        };
 
-        $kategoriString = json_encode($kategoriList);
-        $bidangString = json_encode($bidangList);
-        $jenisDokumenString = json_encode($jenisDokumenList);
+        $kategoriMap = $formatMap(MasterMitraIku::pluck('kategori', 'id')->toArray());
+        $bidangMap = $formatMap(MasterKegiatan::pluck('bidang_kerjasama', 'id')->toArray());
 
-        $prompt = "You are a professional news and institutional partnership data extraction assistant for Politeknik Negeri Malang (Polinema).\n"
-            . "Analyze the attached Indonesian news article, press release, or media publication. Extract cooperation, event, or institutional activity details.\n"
-            . "Return strictly a single, valid JSON object with no markdown backticks, no preamble, and no trailing characters.\n\n"
-            . "Use exactly these keys:\n"
-            . "- judul (String, the news headline or event title. Be concise and descriptive)\n"
-            . "- tanggal_awal (Date in YYYY-MM-DD format, the publication date or the date the activity occurred. If only year/month is mentioned, pick the best estimate)\n"
-            . "- tanggal_akhir (Date in YYYY-MM-DD format, if it was a multi-day event or duration is stated, otherwise null)\n"
-            . "- nama_mitra (String or null, the external partner organization, company, university, or government body collaborating with Polinema. If the article is purely internal Polinema news without an external partner, return null)\n"
-            . "- alamat_mitra (String or null, the partner address if mentioned or widely known)\n"
-            . "- nama_negara (String, guess the partner country or event country, e.g. 'Indonesia')\n"
-            . "- nama_provinsi (String or null, the province of the partner or event location)\n"
-            . "- nama_kota (String or null, the city of the partner or event location)\n"
-            . "- kategori_id (Integer or null, guess the partner category ID from this exact mapping: $kategoriString. Return null if no external partner)\n"
-            . "- bidang_id (Integer or null, guess the collaboration/activity field ID from this exact mapping: $bidangString)\n"
-            . "- jenis (String, MUST be exactly 'Dalam Negeri' if domestic/Indonesia, or 'Luar Negeri' if international)\n"
-            . "- prodis (Array of Strings, list of Program Studi mentioned in the article. Extract ONLY major name, do not include 'Program Studi' or 'Prodi'. Standardize 'D-IV' or 'D4' to 'Sarjana Terapan', 'D-III' to 'D3', 'S-I' to 'S1')\n"
-            . "- jurusans (Array of Strings, list of Jurusan mentioned in the article, e.g. 'Teknologi Informasi', 'Teknik Mesin', 'Teknik Elektro', 'Akuntansi', 'Administrasi Niaga', 'Teknik Sipil', 'Teknik Kimia')\n";
+        $prompt = "Extract Polinema Indonesian news/press release into JSON (null if absent). Keys:\n"
+            . "- judul: str (concise event/news headline)\n"
+            . "- tanggal_awal: YYYY-MM-DD (event/publication date)\n"
+            . "- tanggal_akhir: YYYY-MM-DD (if multi-day/duration stated, else null)\n"
+            . "- nama_mitra: str (external partner collaborating with Polinema; null if purely internal)\n"
+            . "- alamat_mitra,nama_provinsi,nama_kota: str (from text or known location)\n"
+            . "- nama_negara: str (default 'Indonesia')\n"
+            . "- kategori_id: int from [{$kategoriMap}] (null if no external partner)\n"
+            . "- bidang_id: int from [{$bidangMap}]\n"
+            . "- jenis: 'Dalam Negeri'|'Luar Negeri'\n"
+            . "- prodis: str[] (Prodi names only, D-IV/D4->'Sarjana Terapan', D-III->'D3', S-I->'S1')\n"
+            . "- jurusans: str[] (Jurusan names if mentioned)\n";
 
-        if (!empty($titleHint)) {
-            $prompt .= "\nNote: The page headline/title hint is '{$titleHint}'.\n";
+        if ($titleHint !== '') {
+            $prompt .= "Title hint: '{$titleHint}'.\n";
         }
+
+        $cleanArticle = trim((string) preg_replace('/\s+/u', ' ', $articleText));
 
         $payload = [
             'contents' => [
                 [
                     'parts' => [
                         [
-                            'text' => $prompt . "\n\n=== ARTICLE TEXT ===\n" . $articleText,
+                            'text' => $prompt . "\nARTICLE:\n" . $cleanArticle,
                         ],
                     ],
                 ],
@@ -163,6 +165,9 @@ class GeminiPressReleaseService
             'generationConfig' => [
                 'temperature' => 0.1,
                 'response_mime_type' => 'application/json',
+                'thinkingConfig' => [
+                    'thinkingLevel' => 'LOW',
+                ],
             ],
         ];
 
