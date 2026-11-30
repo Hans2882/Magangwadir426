@@ -93,6 +93,142 @@ class GeminiOcrService
     }
 
     /**
+     * Extracts structured document data using cleaned OCR text plus ONLY the Page-1 image
+     * when handwritten or corrupted document numbers are suspected near the top of page 1.
+     */
+    public function extractFromRawTextWithPageOneImage(
+        string $rawText,
+        string $imageBytes,
+        string $mimeType = 'image/jpeg',
+        string $filename = '',
+        string $sourceHint = ''
+    ): array {
+        $apiKey = config('services.gemini.api_key');
+        if (empty($apiKey)) {
+            Log::error('Gemini API Key is missing.');
+            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
+        }
+
+        $cleanText = $this->compactOcrText($rawText);
+        if ($cleanText === '' || $imageBytes === '') {
+            return ['success' => false, 'error' => 'Konten OCR atau gambar halaman 1 kosong.'];
+        }
+
+        $basePrompt = $this->buildExtractionPrompt($filename);
+        $fullPrompt = $basePrompt
+            . "\nNOTE: Document number near the top may be handwritten/garbled in OCR text; inspect the attached page-1 image carefully for accurate nomor_dokumen_polinema and nomor_dokumen_mitra."
+            . "\n\nDOC TEXT ({$sourceHint}):\n"
+            . $cleanText;
+
+        $payload = [
+            'contents' => [
+                [
+                    'parts' => [
+                        ['text' => $fullPrompt],
+                        [
+                            'inline_data' => [
+                                'mime_type' => $mimeType,
+                                'data' => base64_encode($imageBytes),
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            'generationConfig' => $this->defaultGenerationConfig(),
+        ];
+
+        return $this->executeGeminiRequest($payload, $apiKey);
+    }
+
+    /**
+     * Targeted micro-repair call using only the Page-1 image to read document numbers.
+     */
+    public function repairDocNumbersFromImage(string $imageBytes, string $mimeType = 'image/jpeg'): array
+    {
+        $apiKey = config('services.gemini.api_key');
+        if (empty($apiKey) || $imageBytes === '') {
+            return ['success' => false, 'error' => 'Konfigurasi API atau gambar tidak tersedia.'];
+        }
+
+        $payload = [
+            'contents' => [
+                [
+                    'parts' => [
+                        [
+                            'text' => 'Read the handwritten or printed document number(s) near the top of page 1. Return JSON: {"nomor_dokumen_polinema": str|null, "nomor_dokumen_mitra": str|null}',
+                        ],
+                        [
+                            'inline_data' => [
+                                'mime_type' => $mimeType,
+                                'data' => base64_encode($imageBytes),
+                            ],
+                        ],
+                    ],
+                ],
+            ],
+            'generationConfig' => $this->defaultGenerationConfig(),
+        ];
+
+        return $this->executeGeminiRequest($payload, $apiKey);
+    }
+
+    /**
+     * Detect if local OCR text shows signs of a handwritten or garbled Polinema document number.
+     */
+    public function hasSuspectedHandwrittenNumber(string $rawText): bool
+    {
+        foreach (preg_split('/\R/u', $rawText) as $line) {
+            if (preg_match('/([^\r\n]*)\/PL2\b/i', $line, $m)) {
+                $beforePl2 = trim((string) $m[1]);
+                $prefix = trim((string) preg_replace('/^(no(\.|mor)?\s*:?\s*)/i', '', $beforePl2));
+
+                if (
+                    $prefix === ''
+                    || preg_match('/[#?~*^\$@\[\]{}|_]/', $prefix)
+                    || str_contains($prefix, '..')
+                    || !preg_match('/\d/', $prefix)
+                ) {
+                    return true;
+                }
+
+                if (preg_match('/^[A-Za-z]+\d+|\d+[A-Za-z]+$/', $prefix) && strlen($prefix) <= 6) {
+                    return true;
+                }
+            }
+
+            if (preg_match('/^\s*no(mor)?\.?\s*:\s*([^\r\n]*)$/i', $line, $m)) {
+                $afterColon = trim((string) $m[2]);
+                if ($afterColon === '' || preg_match('/^[\.\s_~\-#?*]+$/', $afterColon)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Check whether the extracted Polinema document number looks missing or corrupted.
+     */
+    public function isExtractedDocNumberMalformed(?string $polNumber): bool
+    {
+        $num = trim((string) ($polNumber ?? ''));
+        if ($num === '') {
+            return true;
+        }
+
+        if (preg_match('/^[^a-zA-Z0-9]/', $num) || preg_match('/[#?~*^\$@\[\]{}|_]/', $num) || str_contains($num, '..')) {
+            return true;
+        }
+
+        if (preg_match('/\/PL2\b/i', $num) && !preg_match('/\d+[^\/\r\n]*\/PL2\b/i', $num)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * Builds a token-efficient JSON extraction prompt for Indonesian cooperation documents.
      */
     protected function buildExtractionPrompt(string $filename = ''): string
@@ -313,13 +449,58 @@ class GeminiOcrService
                 $methodUsed = '';
 
                 if ($localResult['success'] && !$localResult['is_struggling'] && !empty($localResult['text'])) {
-                    Log::info("Hybrid OCR: Teks berhasil diekstrak lokal via [{$localResult['source']}]. Meneruskan teks ke Gemini text-prompt.");
-                    $result = $service->extractFromRawText($localResult['text'], $filenameForHint, $localResult['source']);
-                    
-                    if ($result['success']) {
-                        $methodUsed = 'hybrid';
-                    } else {
-                        Log::warning("Hybrid OCR: Gemini gagal memetakan teks lokal, beralih ke Gemini Multimodal PDF.");
+                    $firstPageImage = $localResult['first_page_image'] ?? null;
+
+                    if ($service->hasSuspectedHandwrittenNumber($localResult['text'])) {
+                        $firstPageImage = $firstPageImage ?? $tesseractService->extractFirstPageImage($content, $filenameForHint);
+                        if ($firstPageImage) {
+                            Log::info("Hybrid OCR: Terindikasi nomor tulisan tangan/rusak di [{$localResult['source']}]. Mengirim teks + gambar halaman 1 ke Gemini Vision.");
+                            $result = $service->extractFromRawTextWithPageOneImage(
+                                $localResult['text'],
+                                $firstPageImage['data'],
+                                $firstPageImage['mime_type'],
+                                $filenameForHint,
+                                $localResult['source']
+                            );
+                            if ($result['success']) {
+                                $methodUsed = 'hybrid_page1_vision';
+                            } else {
+                                Log::warning("Hybrid OCR: Vision halaman 1 gagal, mencoba text-prompt atau multimodal PDF.");
+                            }
+                        }
+                    }
+
+                    if (!$result || !$result['success']) {
+                        Log::info("Hybrid OCR: Teks berhasil diekstrak lokal via [{$localResult['source']}]. Meneruskan teks ke Gemini text-prompt.");
+                        $result = $service->extractFromRawText($localResult['text'], $filenameForHint, $localResult['source']);
+
+                        if ($result['success']) {
+                            $methodUsed = 'hybrid';
+
+                            // Safety-net pasca-ekstraksi jika nomor Polinema hasil text-prompt masih rusak/kosong
+                            if ($service->isExtractedDocNumberMalformed($result['data']['nomor_dokumen_polinema'] ?? null)) {
+                                $firstPageImage = $firstPageImage ?? $tesseractService->extractFirstPageImage($content, $filenameForHint);
+                                if ($firstPageImage) {
+                                    Log::info('Hybrid OCR: Nomor Polinema hasil text-prompt rusak/kosong. Menjalankan micro-repair pada gambar halaman 1.');
+                                    $repaired = $service->repairDocNumbersFromImage($firstPageImage['data'], $firstPageImage['mime_type']);
+                                    if ($repaired['success'] && !empty($repaired['data']['nomor_dokumen_polinema'])) {
+                                        $result['data']['nomor_dokumen_polinema'] = $repaired['data']['nomor_dokumen_polinema'];
+                                    }
+                                    if ($repaired['success'] && empty($result['data']['nomor_dokumen_mitra']) && !empty($repaired['data']['nomor_dokumen_mitra'])) {
+                                        $result['data']['nomor_dokumen_mitra'] = $repaired['data']['nomor_dokumen_mitra'];
+                                    }
+                                } else {
+                                    Log::info('Hybrid OCR: Nomor Polinema rusak dan gambar halaman 1 tidak tersedia, fallback ke Gemini Multimodal PDF.');
+                                    $pdfFallback = $service->extractFromPdfContent($content, $filenameForHint);
+                                    if ($pdfFallback['success']) {
+                                        $result = $pdfFallback;
+                                        $methodUsed = 'gemini_multimodal';
+                                    }
+                                }
+                            }
+                        } else {
+                            Log::warning("Hybrid OCR: Gemini gagal memetakan teks lokal, beralih ke Gemini Multimodal PDF.");
+                        }
                     }
                 } else {
                     Log::info("Hybrid OCR: Tesseract kesusahan atau nonaktif (" . ($localResult['reason'] ?? 'Tidak ada teks') . "). Beralih ke Gemini Multimodal PDF.");

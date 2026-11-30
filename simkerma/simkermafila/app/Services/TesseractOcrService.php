@@ -187,6 +187,10 @@ class TesseractOcrService
                 'is_struggling' => $quality['is_struggling'],
                 'reason' => $quality['reason'],
                 'source' => 'tesseract_scanned_pdf',
+                'first_page_image' => [
+                    'mime_type' => 'image/jpeg',
+                    'data' => $extractedImages[0],
+                ],
             ];
         }
 
@@ -230,7 +234,51 @@ class TesseractOcrService
             'is_struggling' => $quality['is_struggling'],
             'reason' => $quality['reason'],
             'source' => 'tesseract_direct_image',
+            'first_page_image' => [
+                'mime_type' => $this->resolveImageMimeType($filename),
+                'data' => $imageContent,
+            ],
         ];
+    }
+
+    /**
+     * Extract only the first page image (bytes + mime_type) from a PDF stream or direct image.
+     *
+     * @return array{mime_type: string, data: string}|null
+     */
+    public function extractFirstPageImage(string $fileContent, string $filename = ''): ?array
+    {
+        if (empty($fileContent)) {
+            return null;
+        }
+
+        $isPdf = str_starts_with($fileContent, '%PDF') || str_ends_with(strtolower($filename), '.pdf');
+        if ($isPdf) {
+            $images = $this->extractImagesFromPdfStream($fileContent, 1);
+            if (!empty($images[0])) {
+                return [
+                    'mime_type' => 'image/jpeg',
+                    'data' => $images[0],
+                ];
+            }
+
+            return null;
+        }
+
+        return [
+            'mime_type' => $this->resolveImageMimeType($filename),
+            'data' => $fileContent,
+        ];
+    }
+
+    private function resolveImageMimeType(string $filename): string
+    {
+        return match (strtolower(pathinfo($filename, PATHINFO_EXTENSION))) {
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'gif' => 'image/gif',
+            default => 'image/jpeg',
+        };
     }
 
     /**
