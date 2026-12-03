@@ -242,33 +242,39 @@ class TesseractOcrService
     }
 
     /**
+     * Extract up to $maxPages images (bytes + mime_type) from a PDF stream or direct image.
+     *
+     * @return array<int, array{mime_type: string, data: string}>
+     */
+    public function extractPageImages(string $fileContent, string $filename = '', int $maxPages = 2): array
+    {
+        if (empty($fileContent)) {
+            return [];
+        }
+
+        $isPdf = str_starts_with($fileContent, '%PDF') || str_ends_with(strtolower($filename), '.pdf');
+        if ($isPdf) {
+            $images = $this->extractImagesFromPdfStream($fileContent, max(1, $maxPages));
+            return array_map(fn (string $bytes): array => [
+                'mime_type' => 'image/jpeg',
+                'data' => $bytes,
+            ], $images);
+        }
+
+        return [[
+            'mime_type' => $this->resolveImageMimeType($filename),
+            'data' => $fileContent,
+        ]];
+    }
+
+    /**
      * Extract only the first page image (bytes + mime_type) from a PDF stream or direct image.
      *
      * @return array{mime_type: string, data: string}|null
      */
     public function extractFirstPageImage(string $fileContent, string $filename = ''): ?array
     {
-        if (empty($fileContent)) {
-            return null;
-        }
-
-        $isPdf = str_starts_with($fileContent, '%PDF') || str_ends_with(strtolower($filename), '.pdf');
-        if ($isPdf) {
-            $images = $this->extractImagesFromPdfStream($fileContent, 1);
-            if (!empty($images[0])) {
-                return [
-                    'mime_type' => 'image/jpeg',
-                    'data' => $images[0],
-                ];
-            }
-
-            return null;
-        }
-
-        return [
-            'mime_type' => $this->resolveImageMimeType($filename),
-            'data' => $fileContent,
-        ];
+        return $this->extractPageImages($fileContent, $filename, 1)[0] ?? null;
     }
 
     private function resolveImageMimeType(string $filename): string

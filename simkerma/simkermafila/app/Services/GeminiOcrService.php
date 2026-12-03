@@ -8,7 +8,15 @@ use Illuminate\Support\Facades\Log;
 class GeminiOcrService
 {
     /**
-     * Extracts information from a PDF file using Gemini 3.6 Flash (Multimodal).
+     * Determine whether the active OCR AI driver is local/API Qwen rather than Gemini.
+     */
+    public function isUsingQwen(): bool
+    {
+        return strtolower((string) config('services.ai_ocr.driver', 'qwen')) === 'qwen';
+    }
+
+    /**
+     * Extracts structured information from a PDF file using the configured AI driver (Qwen images or Gemini PDF).
      *
      * @param string $pdfContent The raw binary content of the PDF file.
      * @param string $filename The filename of the PDF (optional, used as a hint).
@@ -16,35 +24,41 @@ class GeminiOcrService
      */
     public function extractFromPdfContent(string $pdfContent, string $filename = ''): array
     {
-        $apiKey = config('services.gemini.api_key');
-        if (empty($apiKey)) {
-            Log::error('Gemini API Key is missing.');
-            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
-        }
-
         if (empty($pdfContent)) {
             Log::error("PDF content is empty.");
             return ['success' => false, 'error' => 'Konten PDF kosong atau gagal terbaca.'];
         }
 
         $prompt = $this->buildExtractionPrompt($filename);
-        $pdfData = base64_encode($pdfContent);
+
+        if ($this->isUsingQwen()) {
+            $images = (new TesseractOcrService())->extractPageImages($pdfContent, $filename, 2);
+            if (empty($images)) {
+                return ['success' => false, 'error' => 'Berkas PDF tidak memiliki teks maupun halaman citra yang dapat dibaca Qwen lokal.'];
+            }
+
+            return (new QwenOcrClient())->requestJson($prompt, $images);
+        }
+
+        $apiKey = config('services.gemini.api_key');
+        if (empty($apiKey)) {
+            Log::error('Gemini API Key is missing.');
+            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
+        }
 
         $payload = [
             'contents' => [
                 [
                     'parts' => [
-                        [
-                            'text' => $prompt
-                        ],
+                        ['text' => $prompt],
                         [
                             'inline_data' => [
                                 'mime_type' => 'application/pdf',
-                                'data' => $pdfData
-                            ]
-                        ]
-                    ]
-                ]
+                                'data' => base64_encode($pdfContent),
+                            ],
+                        ],
+                    ],
+                ],
             ],
             'generationConfig' => $this->defaultGenerationConfig(),
         ];
@@ -53,7 +67,7 @@ class GeminiOcrService
     }
 
     /**
-     * Extracts structured information from raw OCR text using Gemini 3.6 Flash (Text Prompt).
+     * Extracts structured information from raw OCR text using the configured AI driver.
      *
      * @param string $rawText The raw text extracted locally by Tesseract / pdftotext.
      * @param string $filename Optional filename for hint.
@@ -62,13 +76,8 @@ class GeminiOcrService
      */
     public function extractFromRawText(string $rawText, string $filename = '', string $sourceHint = ''): array
     {
-        $apiKey = config('services.gemini.api_key');
-        if (empty($apiKey)) {
-            Log::error('Gemini API Key is missing.');
-            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
-        }
-
-        $cleanText = $this->compactOcrText($rawText);
+        $maxChars = $this->isUsingQwen() ? 6000 : 12000;
+        $cleanText = $this->compactOcrText($rawText, $maxChars);
         if ($cleanText === '') {
             return ['success' => false, 'error' => 'Teks mentah hasil OCR kosong.'];
         }
@@ -76,15 +85,23 @@ class GeminiOcrService
         $basePrompt = $this->buildExtractionPrompt($filename);
         $fullPrompt = $basePrompt . "\n\nDOC TEXT ({$sourceHint}):\n" . $cleanText;
 
+        if ($this->isUsingQwen()) {
+            return (new QwenOcrClient())->requestJson($fullPrompt);
+        }
+
+        $apiKey = config('services.gemini.api_key');
+        if (empty($apiKey)) {
+            Log::error('Gemini API Key is missing.');
+            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
+        }
+
         $payload = [
             'contents' => [
                 [
                     'parts' => [
-                        [
-                            'text' => $fullPrompt
-                        ]
-                    ]
-                ]
+                        ['text' => $fullPrompt],
+                    ],
+                ],
             ],
             'generationConfig' => $this->defaultGenerationConfig(),
         ];
@@ -93,8 +110,7 @@ class GeminiOcrService
     }
 
     /**
-     * Extracts structured document data using cleaned OCR text plus ONLY the Page-1 image
-     * when handwritten or corrupted document numbers are suspected near the top of page 1.
+     * Extracts structured document data using cleaned OCR text plus ONLY the Page-1 top crop image.
      */
     public function extractFromRawTextWithPageOneImage(
         string $rawText,
@@ -103,13 +119,7 @@ class GeminiOcrService
         string $filename = '',
         string $sourceHint = ''
     ): array {
-        $apiKey = config('services.gemini.api_key');
-        if (empty($apiKey)) {
-            Log::error('Gemini API Key is missing.');
-            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
-        }
-
-        $cleanText = $this->compactOcrText($rawText);
+        $cleanText = $this->compactOcrText($rawText, $this->isUsingQwen() ? 6000 : 12000);
         if ($cleanText === '' || $imageBytes === '') {
             return ['success' => false, 'error' => 'Konten OCR atau gambar halaman 1 kosong.'];
         }
@@ -121,6 +131,16 @@ class GeminiOcrService
             . "\nNOTE: Document number near the top may be handwritten/garbled in OCR text; inspect the attached page-1 image carefully for accurate nomor_dokumen_polinema and nomor_dokumen_mitra."
             . "\n\nDOC TEXT ({$sourceHint}):\n"
             . $cleanText;
+
+        if ($this->isUsingQwen()) {
+            return (new QwenOcrClient())->requestJson($fullPrompt, [$cropped]);
+        }
+
+        $apiKey = config('services.gemini.api_key');
+        if (empty($apiKey)) {
+            Log::error('Gemini API Key is missing.');
+            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
+        }
 
         $payload = [
             'contents' => [
@@ -143,24 +163,36 @@ class GeminiOcrService
     }
 
     /**
-     * Targeted micro-repair call using only the Page-1 image to read document numbers.
+     * Targeted micro-repair call using only the cropped top 40% Page-1 image to read document numbers.
      */
     public function repairDocNumbersFromImage(string $imageBytes, string $mimeType = 'image/jpeg'): array
     {
-        $apiKey = config('services.gemini.api_key');
-        if (empty($apiKey) || $imageBytes === '') {
-            return ['success' => false, 'error' => 'Konfigurasi API atau gambar tidak tersedia.'];
+        if ($imageBytes === '') {
+            return ['success' => false, 'error' => 'Gambar halaman 1 tidak tersedia.'];
         }
 
         $cropped = $this->cropTopImageRegion($imageBytes, $mimeType);
+        $repairPrompt = $this->isUsingQwen()
+            ? "Read BOTH handwritten or printed document numbers near the top of this cropped page-1 image carefully (note: handwritten '/' before the year like '/2025' is a slash, not digit '1'):\n"
+                . "1. nomor_dokumen_polinema (1st Nomor line, usually contains /PL2...)\n"
+                . "2. nomor_dokumen_mitra (2nd Nomor line below it, null if absent)\n"
+                . 'Return strict JSON only: {"nomor_dokumen_polinema": str|null, "nomor_dokumen_mitra": str|null}'
+            : 'Read the handwritten or printed document number(s) near the top of page 1. Return JSON: {"nomor_dokumen_polinema": str|null, "nomor_dokumen_mitra": str|null}';
+
+        if ($this->isUsingQwen()) {
+            return (new QwenOcrClient())->requestJson($repairPrompt, [$cropped]);
+        }
+
+        $apiKey = config('services.gemini.api_key');
+        if (empty($apiKey)) {
+            return ['success' => false, 'error' => 'Konfigurasi API atau gambar tidak tersedia.'];
+        }
 
         $payload = [
             'contents' => [
                 [
                     'parts' => [
-                        [
-                            'text' => 'Read the handwritten or printed document number(s) near the top of page 1. Return JSON: {"nomor_dokumen_polinema": str|null, "nomor_dokumen_mitra": str|null}',
-                        ],
+                        ['text' => $repairPrompt],
                         [
                             'inline_data' => [
                                 'mime_type' => $cropped['mime_type'],
@@ -357,12 +389,41 @@ class GeminiOcrService
     }
 
     /**
-     * Builds a token-efficient JSON extraction prompt for Indonesian cooperation documents.
+     * Builds a token-efficient JSON extraction prompt tailored to the active AI driver (Qwen vs Gemini).
      */
     protected function buildExtractionPrompt(string $filename = ''): string
     {
         $kategoriMap = $this->formatCompactMap(\App\Models\MasterMitraIku::pluck('kategori', 'id')->toArray());
         $bidangMap = $this->formatCompactMap(\App\Models\MasterKegiatan::pluck('bidang_kerjasama', 'id')->toArray());
+
+        if ($this->isUsingQwen()) {
+            $prompt = "Extract Indonesian cooperation document (MoU/MoA/PKS/SPK/LoC/LoI/IA/Report) to JSON (null if absent). Use exact separate keys:\n"
+                . "- nomor_dokumen_polinema: string or null (1st doc number at top, usually contains PL2, or Surat Tugas)\n"
+                . "- nomor_dokumen_mitra: string or null (2nd doc number for partner; null for reports)\n"
+                . "- tanggal_awal: YYYY-MM-DD or null (start/signing/activity date)\n"
+                . "- tanggal_akhir: YYYY-MM-DD or null (explicit end date or calculated from duration clause e.g. 'selama 5 tahun'; if none: IA=+1 year from tanggal_awal, others=null)\n"
+                . "- judul: string or null (subject after 'TENTANG', or activity title)\n"
+                . "- nama_mitra: string or null (partner organization/institution name ONLY, NOT Politeknik Negeri Malang, NOT person/signatory/ketua name)\n"
+                . "- alamat_mitra: string or null (partner address)\n"
+                . "- nama_kota: string or null (partner city or kabupaten e.g. 'Kabupaten Malang' or 'Surabaya', NOT kecamatan)\n"
+                . "- nama_provinsi: string or null (partner province)\n"
+                . "- nama_negara: string or null\n"
+                . "- email_mitra: string or null\n"
+                . "- telepon_mitra: string or null\n"
+                . "- link_laporan_kegiatan: string or null\n"
+                . "- kategori_id: integer from [{$kategoriMap}] (1=PT/CV/UMKM/swasta, 2=univ/sekolah/nonprofit, 3=multilateral, 4=gov/BUMN/BUMD)\n"
+                . "- bidang_id: integer from [{$bidangMap}]\n"
+                . "- jenis_dokumen_id: integer (1:MoU/Nota Kesepahaman, 2:MoA, 3:PKS/Perjanjian Kerja Sama/Kerjasama, 4:IA/Implementation Arrangement, 5:SPK/Surat Perjanjian Kerja, 6:LoC/Letter of Collaboration, 7:LoI/Letter of Intent)\n"
+                . "- jenis: 'Dalam Negeri' or 'Luar Negeri' (based on partner physical location/country, NOT words like 'Internasional' in title)\n"
+                . "- prodis: array of strings (Program Studi names only, preserve D3 vs D4/Sarjana Terapan and campus suffix e.g. Kediri/Lumajang/Pamekasan, normalize D-IV/D4->'Sarjana Terapan', D-III->'D3')\n"
+                . "- jurusans: array of strings (Jurusan names only if explicitly stated, else [])\n";
+
+            if ($filename !== '') {
+                $prompt .= "Filename hint: '{$filename}' (verify acronyms e.g. SMA vs SMK).";
+            }
+
+            return $prompt;
+        }
 
         $prompt = "Extract Indonesian cooperation document (MoU/MoA/PKS/SPK/LoC/LoI/IA/Report) to JSON (null if absent). Keys:\n"
             . "- nomor_dokumen_polinema: str (1st doc number at top, usually has PL2, or Surat Tugas)\n"
@@ -535,7 +596,10 @@ class GeminiOcrService
             ->modalDescription('Sistem akan membaca isi berkas yang diunggah dan mengisi kolom formulir secara otomatis.')
             ->modalSubmitActionLabel('Mulai Baca Berkas')
             ->action(function ($get, $set, $livewire = null) use ($documentType) {
-                @set_time_limit(100);
+                $service = new self();
+                $isQwen = $service->isUsingQwen();
+                $driverLabel = $isQwen ? 'Qwen' : 'Gemini';
+                @set_time_limit($isQwen ? 240 : 100);
 
                 $state = $get('link_dokumen');
                 if (!$state) {
@@ -561,7 +625,6 @@ class GeminiOcrService
                 
                 \Filament\Notifications\Notification::make()->title('Memproses dokumen...')->info()->send();
                 
-                $service = new self();
                 $filenameForHint = '';
                 if ($file instanceof \Livewire\Features\SupportFileUploads\TemporaryUploadedFile) {
                     $filenameForHint = $file->getClientOriginalName();
@@ -578,8 +641,10 @@ class GeminiOcrService
 
                 if ($localResult['success'] && !$localResult['is_struggling'] && !empty($localResult['text'])) {
                     $firstPageImage = $localResult['first_page_image'] ?? null;
+                    $needsHandwrittenRepair = $service->hasSuspectedHandwrittenNumber($localResult['text']);
 
-                    if ($service->hasSuspectedHandwrittenNumber($localResult['text'])) {
+                    // Gemini akurat dalam 1-call multimodal, sedangkan Qwen 9B jauh lebih akurat via 2-tahap (Text-Only + Vision Crop 40% terpisah)
+                    if (!$isQwen && $needsHandwrittenRepair) {
                         $firstPageImage = $firstPageImage ?? $tesseractService->extractFirstPageImage($content, $filenameForHint);
                         if ($firstPageImage) {
                             Log::info("Hybrid OCR: Terindikasi nomor tulisan tangan/rusak di [{$localResult['source']}]. Mengirim teks + gambar halaman 1 ke Gemini Vision.");
@@ -593,26 +658,27 @@ class GeminiOcrService
                             if ($result['success']) {
                                 $methodUsed = 'hybrid_page1_vision';
                             } else {
-                                Log::warning("Hybrid OCR: Vision halaman 1 gagal, mencoba text-prompt atau multimodal PDF.");
+                                Log::warning("Hybrid OCR: Vision halaman 1 gagal, mencoba text-prompt atau multimodal fallback.");
                             }
                         }
                     }
 
                     if (!$result || !$result['success']) {
-                        Log::info("Hybrid OCR: Teks berhasil diekstrak lokal via [{$localResult['source']}]. Meneruskan teks ke Gemini text-prompt.");
+                        Log::info("Hybrid OCR: Teks berhasil diekstrak lokal via [{$localResult['source']}]. Meneruskan teks ke {$driverLabel} text-prompt.");
                         $result = $service->extractFromRawText($localResult['text'], $filenameForHint, $localResult['source']);
 
                         if ($result['success']) {
                             $methodUsed = 'hybrid';
 
-                            // Safety-net pasca-ekstraksi jika nomor Polinema hasil text-prompt masih rusak/kosong
-                            if ($service->isExtractedDocNumberMalformed($result['data']['nomor_dokumen_polinema'] ?? null)) {
+                            // Jalankan Vision micro-repair (hanya crop 40% halaman 1 tanpa teks OCR rusak) bila nomor dicurigai tulisan tangan/rusak
+                            if ($needsHandwrittenRepair || $service->isExtractedDocNumberMalformed($result['data']['nomor_dokumen_polinema'] ?? null)) {
                                 $firstPageImage = $firstPageImage ?? $tesseractService->extractFirstPageImage($content, $filenameForHint);
                                 if ($firstPageImage) {
-                                    Log::info('Hybrid OCR: Nomor Polinema hasil text-prompt rusak/kosong. Menjalankan micro-repair pada gambar halaman 1.');
+                                    Log::info("Hybrid OCR: Menjalankan {$driverLabel} Vision micro-repair pada crop 40% halaman 1.");
                                     $repaired = $service->repairDocNumbersFromImage($firstPageImage['data'], $firstPageImage['mime_type']);
                                     if ($repaired['success'] && !empty($repaired['data']['nomor_dokumen_polinema'])) {
                                         $result['data']['nomor_dokumen_polinema'] = $repaired['data']['nomor_dokumen_polinema'];
+                                        $methodUsed = 'hybrid_page1_repair';
                                     }
                                     $existingMitraNum = (string) ($result['data']['nomor_dokumen_mitra'] ?? '');
                                     $mitraNumCorrupted = $existingMitraNum === ''
@@ -621,27 +687,27 @@ class GeminiOcrService
                                         $result['data']['nomor_dokumen_mitra'] = $repaired['data']['nomor_dokumen_mitra'];
                                     }
                                 } else {
-                                    Log::info('Hybrid OCR: Nomor Polinema rusak dan gambar halaman 1 tidak tersedia, fallback ke Gemini Multimodal PDF.');
+                                    Log::info("Hybrid OCR: Nomor Polinema rusak dan gambar halaman 1 tidak tersedia, fallback ke {$driverLabel} Multimodal.");
                                     $pdfFallback = $service->extractFromPdfContent($content, $filenameForHint);
                                     if ($pdfFallback['success']) {
                                         $result = $pdfFallback;
-                                        $methodUsed = 'gemini_multimodal';
+                                        $methodUsed = 'multimodal_fallback';
                                     }
                                 }
                             }
                         } else {
-                            Log::warning("Hybrid OCR: Gemini gagal memetakan teks lokal, beralih ke Gemini Multimodal PDF.");
+                            Log::warning("Hybrid OCR: {$driverLabel} gagal memetakan teks lokal, beralih ke {$driverLabel} Multimodal.");
                         }
                     }
                 } else {
-                    Log::info("Hybrid OCR: Tesseract kesusahan atau nonaktif (" . ($localResult['reason'] ?? 'Tidak ada teks') . "). Beralih ke Gemini Multimodal PDF.");
+                    Log::info("Hybrid OCR: Tesseract kesusahan atau nonaktif (" . ($localResult['reason'] ?? 'Tidak ada teks') . "). Beralih ke {$driverLabel} Multimodal.");
                 }
 
-                // 2. TAHAP 2: Fallback ke Gemini Multimodal PDF jika tahap lokal tidak digunakan atau gagal
+                // 2. TAHAP 2: Fallback ke Multimodal jika tahap lokal tidak digunakan atau gagal
                 if (!$result || !$result['success']) {
                     $result = $service->extractFromPdfContent($content, $filenameForHint);
                     if ($result['success']) {
-                        $methodUsed = 'gemini_multimodal';
+                        $methodUsed = 'multimodal_fallback';
                     }
                 }
                 
