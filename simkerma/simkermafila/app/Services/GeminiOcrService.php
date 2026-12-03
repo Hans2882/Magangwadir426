@@ -454,7 +454,7 @@ class GeminiOcrService
                 . "- tanggal_awal: YYYY-MM-DD or null (start/signing/activity date)\n"
                 . "- tanggal_akhir: YYYY-MM-DD or null (explicit end date or calculated from duration clause e.g. 'selama 5 tahun'; if none: IA=+1 year from tanggal_awal, others=null)\n"
                 . "- judul: string or null (subject after 'TENTANG', or activity title)\n"
-                . "- nama_mitra: string or null (partner organization/institution name ONLY, NOT Politeknik Negeri Malang, NOT person/signatory/ketua name)\n"
+                . "- nama_mitra: string or null (official partner entity name from header 'ANTARA ... DAN ...' without extra city suffix, NOT Politeknik Negeri Malang, NOT person/signatory/ketua name)\n"
                 . "- alamat_mitra: string or null (partner address)\n"
                 . "- nama_kota: string or null (partner city or kabupaten e.g. 'Kabupaten Malang' or 'Surabaya', NOT kecamatan)\n"
                 . "- nama_provinsi: string or null (partner province)\n"
@@ -1006,45 +1006,26 @@ class GeminiOcrService
                     $set('jenis', $resolvedScope);
 
                     if (!empty($data['nama_mitra'])) {
-                        $normalizedInput = trim(str_ireplace([' & ', ' dan ', ' pt ', ' cv '], ' ', ' ' . $data['nama_mitra'] . ' '));
-                        $mitra = \App\Models\Mitra::query()->where('nama_mitra', 'like', '%' . $data['nama_mitra'] . '%')->first();
-                        
-                        if (!$mitra) {
-                            $allMitras = \App\Models\Mitra::select('id', 'nama_mitra')->get();
-                            $bestMatch = null;
-                            $highestSimilarity = 0;
-                            
-                            $cleanInput = preg_replace('/[^a-z0-9]/', '', strtolower(str_ireplace([' & ', ' dan ', 'pt ', 'cv ', 'universitas ', 'institut ', 'politeknik '], '', $data['nama_mitra'])));
+                        $mitra = $service->findMatchingMitra(
+                            (string) $data['nama_mitra'],
+                            !empty($data['nama_kota']) ? (string) $data['nama_kota'] : null
+                        );
 
-                            if (strlen($cleanInput) > 3) {
-                                foreach ($allMitras as $m) {
-                                    $cleanDb = preg_replace('/[^a-z0-9]/', '', strtolower(str_ireplace([' & ', ' dan ', 'pt ', 'cv ', 'universitas ', 'institut ', 'politeknik '], '', $m->nama_mitra)));
-                                    
-                                    if (strlen($cleanDb) > 3) {
-                                        preg_match_all('/\d+/', $cleanInput, $inputNums);
-                                        preg_match_all('/\d+/', $cleanDb, $dbNums);
-                                        
-                                        if (!empty($inputNums[0]) || !empty($dbNums[0])) {
-                                            if ($inputNums[0] !== $dbNums[0]) {
-                                                continue;
-                                            }
-                                        }
-
-                                        similar_text($cleanInput, $cleanDb, $percent);
-                                        if ($percent > $highestSimilarity) {
-                                            $highestSimilarity = $percent;
-                                            $bestMatch = $m;
-                                        }
-                                    }
-                                }
-
-                                if ($highestSimilarity >= 85 && $bestMatch) {
-                                    $mitra = \App\Models\Mitra::find($bestMatch->id);
-                                }
+                        if ($mitra) {
+                            $updatedFields = $service->fillMissingMitraFields(
+                                $mitra,
+                                $data,
+                                $extractedNegaraId,
+                                $extractedProvinsiId,
+                                $extractedKotaId
+                            );
+                            if (!empty($updatedFields)) {
+                                \Filament\Notifications\Notification::make()
+                                    ->title('Data kontak mitra dilengkapi otomatis: ' . implode(', ', $updatedFields))
+                                    ->info()
+                                    ->send();
                             }
-                        }
-
-                        if (!$mitra) {
+                        } else {
                             $mitra = \App\Models\Mitra::create([
                                 'nama_mitra' => $data['nama_mitra'],
                                 'alamat' => $data['alamat_mitra'] ?? null,
@@ -1376,5 +1357,149 @@ class GeminiOcrService
         }
 
         return null;
+    }
+
+    /**
+     * Find an existing Mitra using exact/LIKE lookup, city-suffix stripping,
+     * bidirectional prefix containment, and fuzzy similarity (>= 85%).
+     */
+    public function findMatchingMitra(string $rawName, ?string $cityHint = null): ?\App\Models\Mitra
+    {
+        $rawName = trim($rawName);
+        if ($rawName === '') {
+            return null;
+        }
+
+        $withoutCity = $this->stripTrailingCityFromMitra($rawName, $cityHint);
+        $candidates = array_values(array_unique(array_filter([$rawName, $withoutCity])));
+
+        foreach ($candidates as $candidate) {
+            $direct = \App\Models\Mitra::query()
+                ->where('nama_mitra', 'like', '%' . $candidate . '%')
+                ->orderByRaw('LENGTH(nama_mitra) ASC')
+                ->first();
+
+            if ($direct) {
+                return $direct;
+            }
+        }
+
+        $normVariants = array_values(array_unique(array_filter(
+            array_map(fn (string $name): string => $this->normalizeMitraName($name), $candidates),
+            fn (string $norm): bool => strlen($norm) > 3
+        )));
+
+        if (empty($normVariants)) {
+            return null;
+        }
+
+        $allMitras = \App\Models\Mitra::select('id', 'nama_mitra')->get();
+        $bestMatch = null;
+        $highestScore = 0.0;
+
+        foreach ($allMitras as $m) {
+            $cleanDb = $this->normalizeMitraName((string) $m->nama_mitra);
+            if (strlen($cleanDb) <= 3) {
+                continue;
+            }
+
+            preg_match_all('/\d+/', $cleanDb, $dbNums);
+
+            foreach ($normVariants as $cleanInput) {
+                preg_match_all('/\d+/', $cleanInput, $inputNums);
+                if (!empty($inputNums[0]) || !empty($dbNums[0])) {
+                    if ($inputNums[0] !== $dbNums[0]) {
+                        continue;
+                    }
+                }
+
+                if ($cleanInput === $cleanDb) {
+                    return \App\Models\Mitra::find($m->id);
+                }
+
+                // Bidirectional prefix match (e.g. "bimbinganbelajarhimalaya" vs "bimbinganbelajarhimalayamojokerto")
+                $minLen = min(strlen($cleanInput), strlen($cleanDb));
+                if ($minLen >= 10 && (str_starts_with($cleanInput, $cleanDb) || str_starts_with($cleanDb, $cleanInput))) {
+                    $score = 95.0;
+                } else {
+                    similar_text($cleanInput, $cleanDb, $score);
+                }
+
+                if ($score > $highestScore) {
+                    $highestScore = (float) $score;
+                    $bestMatch = $m;
+                }
+            }
+        }
+
+        return ($highestScore >= 85.0 && $bestMatch)
+            ? \App\Models\Mitra::find($bestMatch->id)
+            : null;
+    }
+
+    /**
+     * Enrich only empty/missing contact and location attributes on an existing Mitra.
+     *
+     * @return array<int, string> List of field labels that were populated.
+     */
+    public function fillMissingMitraFields(
+        \App\Models\Mitra $mitra,
+        array $data,
+        ?int $negaraId,
+        ?int $provinsiId,
+        ?int $kotaId
+    ): array {
+        $isEmpty = static fn ($val): bool => $val === null || trim((string) $val) === '' || trim((string) $val) === '-';
+
+        $candidates = [
+            'alamat' => ['value' => $data['alamat_mitra'] ?? null, 'label' => 'alamat'],
+            'email' => ['value' => $data['email_mitra'] ?? null, 'label' => 'email'],
+            'telepon' => ['value' => $data['telepon_mitra'] ?? null, 'label' => 'telepon'],
+            'negara_id' => ['value' => $negaraId, 'label' => 'negara'],
+            'provinsi_id' => ['value' => $provinsiId, 'label' => 'provinsi'],
+            'kota_id' => ['value' => $kotaId, 'label' => 'kota'],
+            'kategori_id' => ['value' => $data['kategori_id'] ?? null, 'label' => 'kategori'],
+        ];
+
+        $updatedLabels = [];
+        foreach ($candidates as $column => $spec) {
+            if ($isEmpty($mitra->{$column}) && !$isEmpty($spec['value'])) {
+                $mitra->{$column} = $spec['value'];
+                $updatedLabels[] = $spec['label'];
+            }
+        }
+
+        if (!empty($updatedLabels)) {
+            $mitra->save();
+        }
+
+        return $updatedLabels;
+    }
+
+    private function stripTrailingCityFromMitra(string $name, ?string $cityHint): string
+    {
+        $trimmed = trim($name);
+        if ($cityHint === null || trim($cityHint) === '') {
+            return $trimmed;
+        }
+
+        $cityCore = trim((string) preg_replace('/^(kota|kabupaten|kab\.?)\s+/i', '', trim($cityHint)));
+        if ($cityCore === '') {
+            return $trimmed;
+        }
+
+        $stripped = preg_replace('/[\s,\-]+(?:(?:kota|kabupaten|kab\.?|cabang)\s+)?' . preg_quote($cityCore, '/') . '$/iu', '', $trimmed);
+        return trim((string) $stripped);
+    }
+
+    private function normalizeMitraName(string $name): string
+    {
+        $stripped = str_ireplace(
+            [' & ', ' dan ', 'pt ', 'cv ', 'ud ', 'universitas ', 'institut ', 'politeknik '],
+            ' ',
+            ' ' . $name . ' '
+        );
+
+        return (string) preg_replace('/[^a-z0-9]/', '', strtolower($stripped));
     }
 }
