@@ -76,7 +76,7 @@ class GeminiOcrService
      */
     public function extractFromRawText(string $rawText, string $filename = '', string $sourceHint = ''): array
     {
-        $maxChars = $this->isUsingQwen() ? 6000 : 12000;
+        $maxChars = $this->isUsingQwen() ? 9000 : 12000;
         $cleanText = $this->compactOcrText($rawText, $maxChars);
         if ($cleanText === '') {
             return ['success' => false, 'error' => 'Teks mentah hasil OCR kosong.'];
@@ -119,7 +119,7 @@ class GeminiOcrService
         string $filename = '',
         string $sourceHint = ''
     ): array {
-        $cleanText = $this->compactOcrText($rawText, $this->isUsingQwen() ? 6000 : 12000);
+        $cleanText = $this->compactOcrText($rawText, $this->isUsingQwen() ? 9000 : 12000);
         if ($cleanText === '' || $imageBytes === '') {
             return ['success' => false, 'error' => 'Konten OCR atau gambar halaman 1 kosong.'];
         }
@@ -459,8 +459,8 @@ class GeminiOcrService
                 . "- nama_kota: string or null (partner city or kabupaten e.g. 'Kabupaten Malang' or 'Surabaya', NOT kecamatan)\n"
                 . "- nama_provinsi: string or null (partner province)\n"
                 . "- nama_negara: string or null\n"
-                . "- email_mitra: string or null\n"
-                . "- telepon_mitra: string or null\n"
+                . "- email_mitra: string or null (partner/PIHAK KEDUA email ONLY, NOT @polinema.ac.id)\n"
+                . "- telepon_mitra: string or null (partner/PIHAK KEDUA phone ONLY, NOT Polinema phone)\n"
                 . "- link_laporan_kegiatan: string or null\n"
                 . "- kategori_id: integer from [{$kategoriMap}] (1=PT/CV/UMKM/swasta, 2=univ/sekolah/nonprofit, 3=multilateral, 4=gov/BUMN/BUMD)\n"
                 . "- bidang_id: integer from [{$bidangMap}]\n"
@@ -530,7 +530,8 @@ class GeminiOcrService
     }
 
     /**
-     * Strip page footers, decorative lines, and excessive whitespace from local OCR text.
+     * Strip page footers, decorative lines, and excessive whitespace from local OCR text,
+     * preserving high-value middle sections (e.g. Korespondensi / Jangka Waktu) when truncated.
      */
     public function compactOcrText(string $rawText, int $maxChars = 12000): string
     {
@@ -543,13 +544,88 @@ class GeminiOcrService
         $text = preg_replace('/\n{2,}/', "\n", (string) $text);
         $text = trim((string) $text);
 
-        if (strlen($text) > $maxChars) {
-            $headLen = (int) floor($maxChars * 0.65);
-            $tailLen = $maxChars - $headLen;
-            $text = substr($text, 0, $headLen) . "\n...\n" . substr($text, -$tailLen);
+        if (strlen($text) <= $maxChars) {
+            return $text;
         }
 
-        return $text;
+        $headLen = (int) floor($maxChars * 0.50);
+        $tailLen = (int) floor($maxChars * 0.20);
+        $middleBudget = max(0, $maxChars - $headLen - $tailLen - 10);
+
+        $middleRaw = substr($text, $headLen, max(0, strlen($text) - $headLen - $tailLen));
+        $middleKeyText = $this->extractKeyMiddleLines($middleRaw, $middleBudget);
+
+        if ($middleKeyText === '') {
+            $headLen = (int) floor($maxChars * 0.65);
+            $tailLen = $maxChars - $headLen;
+            return substr($text, 0, $headLen) . "\n...\n" . substr($text, -$tailLen);
+        }
+
+        return substr($text, 0, $headLen)
+            . "\n...\n"
+            . $middleKeyText
+            . "\n...\n"
+            . substr($text, -$tailLen);
+    }
+
+    /**
+     * Extract important blocks (Korespondensi, Jangka Waktu, Prodi, Jurusan, contact lines) from truncated middle OCR text.
+     */
+    private function extractKeyMiddleLines(string $middleText, int $budgetChars): string
+    {
+        if ($budgetChars <= 50 || trim($middleText) === '') {
+            return '';
+        }
+
+        $lines = preg_split('/\R/u', $middleText) ?: [];
+        $keepIndices = [];
+        $lineCount = count($lines);
+
+        for ($i = 0; $i < $lineCount; $i++) {
+            $line = $lines[$i];
+            if (preg_match('/\b(korespondensi)\b/i', $line)) {
+                $start = $i;
+                $end = min($lineCount - 1, $i + 14);
+            } elseif (preg_match('/\b(e[\-\s]?mail|telepon|telp)\b|@/i', $line)) {
+                $start = max(0, $i - 2);
+                $end = min($lineCount - 1, $i + 1);
+            } elseif (preg_match('/\b(jangka\s+waktu|masa\s+berlaku)\b/i', $line)) {
+                $start = $i;
+                $end = min($lineCount - 1, $i + 3);
+            } elseif (preg_match('/\b(program\s+studi|prodi|jurusan)\b/i', $line)) {
+                $start = $i;
+                $end = min($lineCount - 1, $i + 1);
+            } else {
+                continue;
+            }
+
+            for ($j = $start; $j <= $end; $j++) {
+                $keepIndices[$j] = true;
+            }
+        }
+
+        if (empty($keepIndices)) {
+            return '';
+        }
+
+        ksort($keepIndices);
+        $selected = [];
+        $used = 0;
+
+        foreach (array_keys($keepIndices) as $idx) {
+            $line = trim((string) $lines[$idx]);
+            if ($line === '') {
+                continue;
+            }
+            $nextLen = strlen($line) + 1;
+            if ($used + $nextLen > $budgetChars) {
+                break;
+            }
+            $selected[] = $line;
+            $used += $nextLen;
+        }
+
+        return implode("\n", $selected);
     }
 
     /**
