@@ -5,6 +5,7 @@ namespace App\Filament\Resources\PelaporanKegiatanResource\Widgets;
 use App\Filament\Resources\PelaporanKegiatanResource;
 use App\Models\Kerjasama;
 use App\Models\MasterJurusan;
+use App\Models\Mitra;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Auth;
@@ -153,38 +154,31 @@ class PelaporanKegiatanJurusanOverview extends BaseWidget
 
         $documents = $baseQuery->get(['id', 'jenis_dokumen_id', 'parent_id', 'mitra_id', 'tahun', 'tanggal_awal', 'created_at']);
 
-        // 2. Hitung Total Rujukan Unik Mitra Institusi (Sama Persis dengan UserCountWidget di Admin)
-        $totalUniqueAll = $documents
-            ->groupBy(function ($cs) {
-                if (!empty($cs->tahun)) return (string) $cs->tahun;
-                if (!empty($cs->tanggal_awal)) return date('Y', strtotime($cs->tanggal_awal));
-                return date('Y', strtotime($cs->created_at));
-            })
-            ->map(function ($itemsInYear) {
-                return $itemsInYear->map(function ($item) {
-                    $mId = $item->parent?->mitra_id ?? $item->mitra_id;
-                    return !empty($mId) ? 'MITRA_' . $mId : 'PARENT_ID_' . $item->parent_id;
-                })->unique()->count();
-            })
-            ->sum();
-
+        // 2. Hitung persentase pelaporan kegiatan (Case Study + Press Release) terhadap Mitra Aktif
         $totalCsAll = $documents->where('jenis_dokumen_id', 8)->count();
         $totalPrAll = $documents->where('jenis_dokumen_id', 9)->count();
+        $totalReportsAll = $totalCsAll + $totalPrAll;
+        $activeMitraCount = $this->countActiveMitra();
+
+        $percentage = $activeMitraCount > 0
+            ? ($totalReportsAll / $activeMitraCount) * 100
+            : 0.0;
+        $formattedPct = number_format($percentage, 1, ',', '.');
 
         $stats = [];
 
-        // 3. Kartu Ringkasan Total Semua Jurusan (Total Dokumen Kerma berbasis Mitra)
+        // 3. Kartu Ringkasan Total Dokumen Kerma dalam Persentase
         $totalTitle = $selected === 'all'
             ? 'Total Dokumen Kerma (Semua Tahun)'
             : "Total Dokumen Kerma ({$selected})";
 
         $stats[] = Stat::make(
             $totalTitle,
-            new HtmlString(number_format($totalUniqueAll) . ' <span class="text-sm font-normal text-gray-500 dark:text-gray-400" style="font-size: 0.875rem; font-weight: normal;">Mitra</span>')
+            new HtmlString($formattedPct . '<span class="text-sm font-normal text-gray-500 dark:text-gray-400" style="font-size: 0.95rem; font-weight: normal;">%</span>')
         )
-            ->description("Didukung {$totalCsAll} Case Study · {$totalPrAll} Press Release")
-            ->descriptionIcon('heroicon-m-building-office-2')
-            ->color($totalUniqueAll > 0 ? 'primary' : 'gray');
+            ->description("{$totalReportsAll} kegiatan ({$totalCsAll} Case Study · {$totalPrAll} Press Release) / {$activeMitraCount} Mitra Aktif")
+            ->descriptionIcon('heroicon-m-chart-pie')
+            ->color($percentage > 0 ? 'primary' : 'gray');
 
         // 4. Daftar Seluruh Master Jurusan
         $jurusans = MasterJurusan::orderBy('nama_jurusan')->get();
@@ -291,5 +285,23 @@ class PelaporanKegiatanJurusanOverview extends BaseWidget
         }
 
         return $stats;
+    }
+
+    /**
+     * Count distinct active partners having at least one non-rejected cooperation document
+     * (MoU/MoA/PKS/IA/SPK/LoC/LoI) whose end date is null or not yet expired.
+     */
+    protected function countActiveMitra(): int
+    {
+        return Mitra::query()
+            ->whereHas('kerjasamas', function ($query): void {
+                $query->whereIn('jenis_dokumen_id', [1, 2, 3, 4, 5, 6, 7])
+                    ->where('status_workflow', '!=', 'Ditolak')
+                    ->where(function ($dateQuery): void {
+                        $dateQuery->whereNull('tanggal_akhir')
+                            ->orWhereDate('tanggal_akhir', '>=', now()->startOfDay());
+                    });
+            })
+            ->count();
     }
 }
