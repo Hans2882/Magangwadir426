@@ -363,6 +363,57 @@ class GeminiOcrService
     }
 
     /**
+     * Calculate end date (YYYY-MM-DD) deterministically from Indonesian duration clauses
+     * such as "jangka waktu 5 (lima) tahun" or "berlaku selama 6 (enam) bulan" when AI returns null.
+     */
+    public function computeEndDateFromDurationText(string $rawText, \Carbon\Carbon|string $startDate): ?string
+    {
+        try {
+            $base = $startDate instanceof \Carbon\Carbon
+                ? $startDate->copy()
+                : \Carbon\Carbon::parse((string) $startDate);
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        $normalized = preg_replace('/\s+/u', ' ', trim($rawText));
+        if (!is_string($normalized) || $normalized === '') {
+            return null;
+        }
+
+        $wordToNum = [
+            'satu' => 1, 'dua' => 2, 'tiga' => 3, 'empat' => 4, 'lima' => 5,
+            'enam' => 6, 'tujuh' => 7, 'delapan' => 8, 'sembilan' => 9, 'sepuluh' => 10,
+            'sebelas' => 11, 'dua belas' => 12,
+        ];
+
+        $qty = null;
+        $unit = null;
+
+        // 1. Numeric duration after duration keywords: "jangka waktu 5 (lima) tahun", "berlaku selama 3 tahun"
+        if (preg_match('/(?:jangka\s+waktu|masa\s+berlaku|berlaku|selama)\s+(?:(?!(?:tahun|bulan|hari)\b)\S+\s+){0,5}?(\d{1,3})\s*(?:\([^)]{1,30}\)\s*)?(tahun|bulan|hari)\b/iu', $normalized, $m)) {
+            $qty = (int) $m[1];
+            $unit = strtolower($m[2]);
+        } elseif (preg_match('/(?:jangka\s+waktu|masa\s+berlaku|berlaku|selama)\s+(?:(?!(?:tahun|bulan|hari)\b)\S+\s+){0,5}?(dua\s+belas|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas)\s+(tahun|bulan|hari)\b/iu', $normalized, $m)) {
+            // 2. Spelled-out number without digits: "berlaku selama lima tahun"
+            $wordKey = strtolower((string) preg_replace('/\s+/', ' ', trim($m[1])));
+            $qty = $wordToNum[$wordKey] ?? null;
+            $unit = strtolower($m[2]);
+        }
+
+        if ($qty === null || $qty <= 0 || $unit === null) {
+            return null;
+        }
+
+        return match ($unit) {
+            'tahun' => $qty <= 25 ? $base->addYears($qty)->format('Y-m-d') : null,
+            'bulan' => $qty <= 120 ? $base->addMonths($qty)->format('Y-m-d') : null,
+            'hari' => $qty <= 1095 ? $base->addDays($qty)->format('Y-m-d') : null,
+            default => null,
+        };
+    }
+
+    /**
      * Resolve cooperation scope ('Dalam Negeri' vs 'Luar Negeri') from matched Indonesian
      * province/city or explicit country metadata so domestic titles with "Internasional" aren't misclassified.
      */
@@ -730,8 +781,8 @@ class GeminiOcrService
                     if (!empty($data['nomor_dokumen_mitra'])) $set('nomor_dokumen_mitra', $data['nomor_dokumen_mitra']);
 
                     // Pemetaan Tanggal Awal & Tanggal Akhir
+                    $parsedAwal = null;
                     if (!empty($data['tanggal_awal'])) {
-                        $parsedAwal = null;
                         try {
                             $rawAwal = trim((string) $data['tanggal_awal']);
                             if (preg_match('/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/', $rawAwal, $m)) {
@@ -745,10 +796,13 @@ class GeminiOcrService
                         } catch (\Throwable $e) {
                             $set('tanggal_awal', $data['tanggal_awal']);
                         }
-
                     }
 
-                    // Tanggal Akhir: Cari & utamakan tanggal akhir yang tertera di dokumen terlebih dahulu
+                    // Tanggal Akhir: Prioritaskan tanggal eksplisit AI -> hitung dari klausul durasi OCR -> fallback 1 tahun IA
+                    $computedEndFromDuration = (empty($data['tanggal_akhir']) && !empty($localResult['text']) && ($parsedAwal || !empty($data['tanggal_awal'])))
+                        ? $service->computeEndDateFromDurationText((string) $localResult['text'], $parsedAwal ?? $data['tanggal_awal'])
+                        : null;
+
                     if (!empty($data['tanggal_akhir'])) {
                         try {
                             $rawAkhir = trim((string) $data['tanggal_akhir']);
@@ -763,8 +817,10 @@ class GeminiOcrService
                         } catch (\Throwable $e) {
                             $set('tanggal_akhir', $data['tanggal_akhir']);
                         }
+                    } elseif ($computedEndFromDuration !== null) {
+                        $set('tanggal_akhir', $computedEndFromDuration);
                     } elseif ($isDetectedAsIa && !empty($data['tanggal_awal'])) {
-                        // Jika di dokumen IA tidak tertera tanggal akhir, baru gunakan fallback standar 1 tahun
+                        // Jika di dokumen IA tidak tertera tanggal akhir maupun durasi, gunakan fallback standar 1 tahun
                         if ($parsedAwal) {
                             $set('tanggal_akhir', $parsedAwal->copy()->addYear()->format('Y-m-d'));
                         } else {
