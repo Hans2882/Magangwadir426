@@ -240,7 +240,7 @@ class GeminiOcrService
     }
 
     /**
-     * Detect if local OCR text shows signs of a handwritten or garbled Polinema document number.
+     * Detect if local OCR text shows signs of a handwritten or garbled document number.
      */
     public function hasSuspectedHandwrittenNumber(string $rawText): bool
     {
@@ -263,9 +263,19 @@ class GeminiOcrService
                 }
             }
 
-            if (preg_match('/^\s*no(mor)?\.?\s*:\s*([^\r\n]*)$/i', $line, $m)) {
-                $afterColon = trim((string) $m[2]);
+            if (preg_match('/^\s*no(?:mor)?\.?\s*:\s*([^\r\n]*)$/i', $line, $m)) {
+                $afterColon = trim((string) $m[1]);
                 if ($afterColon === '' || preg_match('/^[\.\s_~\-#?*]+$/', $afterColon)) {
+                    return true;
+                }
+
+                // Unbalanced parentheses (e.g. "(PC2-4 [Hie (292"), OCR brackets/symbols, commas inside numeric codes, or mangled PL2 without "/"
+                if (
+                    preg_match('/[#?~*^\$@\[\]{}|_]/', $afterColon)
+                    || substr_count($afterColon, '(') !== substr_count($afterColon, ')')
+                    || preg_match('/\d,\d/', $afterColon)
+                    || (!str_contains($afterColon, '/') && preg_match('/P[LC1I][2Z][\.\-]/i', $afterColon))
+                ) {
                     return true;
                 }
             }
@@ -275,7 +285,7 @@ class GeminiOcrService
     }
 
     /**
-     * Check whether the extracted Polinema document number looks missing or corrupted.
+     * Check whether the extracted Polinema document number looks missing, truncated, or corrupted.
      */
     public function isExtractedDocNumberMalformed(?string $polNumber): bool
     {
@@ -284,7 +294,12 @@ class GeminiOcrService
             return true;
         }
 
-        if (preg_match('/^[^a-zA-Z0-9]/', $num) || preg_match('/[#?~*^\$@\[\]{}|_]/', $num) || str_contains($num, '..')) {
+        if (
+            preg_match('/^[^a-zA-Z0-9]/', $num)
+            || preg_match('/[#?~*^\$@\[\]{}|_()]/', $num)
+            || str_contains($num, '..')
+            || !str_contains($num, '/')
+        ) {
             return true;
         }
 
@@ -293,6 +308,52 @@ class GeminiOcrService
         }
 
         return false;
+    }
+
+    /**
+     * Remove stray OCR spaces inside Polinema document numbers (e.g. "H K.01.01" -> "HK.01.01").
+     */
+    public function normalizePolinemaDocNumber(?string $polNumber): ?string
+    {
+        if ($polNumber === null) {
+            return null;
+        }
+
+        $clean = trim($polNumber);
+        if ($clean === '') {
+            return null;
+        }
+
+        $clean = preg_replace('/\s*\/\s*/', '/', $clean);
+        $clean = preg_replace('/(?<=\b[A-Z])\s+(?=[A-Z0-9])/u', '', (string) $clean);
+
+        return trim((string) $clean);
+    }
+
+    /**
+     * Resolve cooperation scope ('Dalam Negeri' vs 'Luar Negeri') from matched Indonesian
+     * province/city or explicit country metadata so domestic titles with "Internasional" aren't misclassified.
+     */
+    public function resolveDocumentScope(
+        ?string $aiJenis,
+        ?int $provinsiId,
+        ?int $kotaId,
+        ?string $namaNegara = null
+    ): string {
+        $country = strtolower(trim((string) ($namaNegara ?? '')));
+        $isIndonesia = $country === '' || str_contains($country, 'indonesia');
+
+        if (($provinsiId !== null || $kotaId !== null) && $isIndonesia) {
+            return 'Dalam Negeri';
+        }
+
+        if ($country !== '' && !$isIndonesia) {
+            return 'Luar Negeri';
+        }
+
+        return in_array($aiJenis, ['Dalam Negeri', 'Luar Negeri'], true)
+            ? $aiJenis
+            : 'Dalam Negeri';
     }
 
     /**
@@ -553,7 +614,10 @@ class GeminiOcrService
                                     if ($repaired['success'] && !empty($repaired['data']['nomor_dokumen_polinema'])) {
                                         $result['data']['nomor_dokumen_polinema'] = $repaired['data']['nomor_dokumen_polinema'];
                                     }
-                                    if ($repaired['success'] && empty($result['data']['nomor_dokumen_mitra']) && !empty($repaired['data']['nomor_dokumen_mitra'])) {
+                                    $existingMitraNum = (string) ($result['data']['nomor_dokumen_mitra'] ?? '');
+                                    $mitraNumCorrupted = $existingMitraNum === ''
+                                        || preg_match('/\d,\d|[#?~*^\$@\[\]{}|]/', $existingMitraNum);
+                                    if ($repaired['success'] && $mitraNumCorrupted && !empty($repaired['data']['nomor_dokumen_mitra'])) {
                                         $result['data']['nomor_dokumen_mitra'] = $repaired['data']['nomor_dokumen_mitra'];
                                     }
                                 } else {
@@ -595,7 +659,8 @@ class GeminiOcrService
                     $detectedCategory = !empty($data['detected_category']) ? trim((string) $data['detected_category']) : null;
                     $isDetectedAsIa = ($detectedDocId === 4) || (strtoupper((string) $detectedCategory) === 'IA');
 
-                    if (!empty($data['nomor_dokumen_polinema'])) $set('nomor_dokumen_polinema', $data['nomor_dokumen_polinema']);
+                    $normalizedPolNum = $service->normalizePolinemaDocNumber($data['nomor_dokumen_polinema'] ?? null);
+                    if (!empty($normalizedPolNum)) $set('nomor_dokumen_polinema', $normalizedPolNum);
                     if (!empty($data['nomor_dokumen_mitra'])) $set('nomor_dokumen_mitra', $data['nomor_dokumen_mitra']);
 
                     // Pemetaan Tanggal Awal & Tanggal Akhir
@@ -673,8 +738,6 @@ class GeminiOcrService
                         $set('jenis_dokumen_id', $detectedDocId);
                     }
 
-                    if (!empty($data['jenis'])) $set('jenis', $data['jenis']);
-                    
                     $extractedNegaraId = null;
                     $extractedProvinsiId = null;
                     $extractedKotaId = null;
@@ -735,6 +798,14 @@ class GeminiOcrService
                             }
                         }
                     }
+
+                    $resolvedScope = $service->resolveDocumentScope(
+                        $data['jenis'] ?? null,
+                        $extractedProvinsiId,
+                        $extractedKotaId,
+                        $data['nama_negara'] ?? null
+                    );
+                    $set('jenis', $resolvedScope);
 
                     if (!empty($data['nama_mitra'])) {
                         $normalizedInput = trim(str_ireplace([' & ', ' dan ', ' pt ', ' cv '], ' ', ' ' . $data['nama_mitra'] . ' '));
