@@ -194,6 +194,47 @@
             @endforelse
         </div>
     @elseif($activeTab === 'mitra')
+        @php
+            $isAdmin = auth()->check() && !auth()->user()->isMahasiswa();
+            // Admin selalu lihat kolom kontak; pengunjung hanya jika semua kontak sedang ditampilkan.
+            $showContactColumns = $isAdmin || $allContactsVisible;
+            $totalColumns = $showContactColumns ? 7 : 4;
+        @endphp
+
+        {{-- ========================================================= --}}
+        {{-- PANEL ADMIN: Master checkbox visibilitas kontak           --}}
+        {{-- ========================================================= --}}
+        @if ($isAdmin)
+            <div class="admin-contact-toolbar">
+                <div class="admin-toolbar-info">
+                    <i data-lucide="shield-check" class="admin-shield-icon"></i>
+                    <div>
+                        <div class="admin-toolbar-title">Panel Admin — Visibilitas Kontak Mitra</div>
+                        <div class="admin-toolbar-subtitle">
+                            Centang untuk menampilkan kolom kontak ke publik, hilangkan centang untuk menyembunyikan seluruh kolom kontak dari pengunjung.
+                        </div>
+                    </div>
+                </div>
+                <div class="admin-toolbar-actions">
+                    <label class="admin-master-checkbox" for="allContactsVisible">
+                        <input
+                            type="checkbox"
+                            id="allContactsVisible"
+                            wire:model.live="allContactsVisible"
+                            wire:loading.attr="disabled"
+                        >
+                        <span class="admin-master-label">Tampilkan semua kontak</span>
+                    </label>
+                </div>
+            </div>
+
+            @if(session()->has('success'))
+                <div class="alert-success alert-admin">
+                    {{ session('success') }}
+                </div>
+            @endif
+        @endif
+
         <div class="table-container" wire:key="tab-mitra">
             <div class="table-toolbar">
                 <div class="search-box">
@@ -209,9 +250,11 @@
                         <th>Negara</th>
                         <th>Kategori</th>
                         <th>QS Rank</th>
-                        <th>Telepon</th>
-                        <th>Email</th>
-                        <th>Alamat</th>
+                        @if($showContactColumns)
+                            <th>Telepon</th>
+                            <th>Email</th>
+                            <th>Alamat</th>
+                        @endif
                     </tr>
                 </thead>
                 <tbody>
@@ -239,13 +282,30 @@
                         <td>
                             {{ $mitra->qs_rank ? '#' . $mitra->qs_rank : '-' }}
                         </td>
-                        <td>{{ $mitra->tampilkan_telepon && $mitra->telepon ? $mitra->telepon : '-' }}</td>
-                        <td>{{ $mitra->tampilkan_email && $mitra->email ? $mitra->email : '-' }}</td>
-                        <td>{{ $mitra->tampilkan_alamat && $mitra->alamat ? $mitra->alamat : '-' }}</td>
+
+                        @if($showContactColumns)
+                            @if($isAdmin)
+                                {{-- Admin: selalu tampil, nilai asli, muted jika sedang disembunyikan --}}
+                                <td class="{{ !$mitra->tampilkan_telepon ? 'contact-hidden' : '' }}">
+                                    {{ $mitra->telepon ?: '—' }}
+                                </td>
+                                <td class="{{ !$mitra->tampilkan_email ? 'contact-hidden' : '' }}">
+                                    {{ $mitra->email ?: '—' }}
+                                </td>
+                                <td class="{{ !$mitra->tampilkan_alamat ? 'contact-hidden' : '' }}">
+                                    {{ $mitra->alamat ?: '—' }}
+                                </td>
+                            @else
+                                {{-- Pengunjung saat kontak ditampilkan --}}
+                                <td>{{ $mitra->telepon ?: '-' }}</td>
+                                <td>{{ $mitra->email ?: '-' }}</td>
+                                <td>{{ $mitra->alamat ?: '-' }}</td>
+                            @endif
+                        @endif
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="7" class="text-center py-8">
+                        <td colspan="{{ $totalColumns }}" class="text-center py-8">
                             <div class="empty-state-small">
                                 <i data-lucide="users" class="empty-icon-small"></i>
                                 <p>Belum ada data Mitra.</p>
@@ -296,7 +356,6 @@
                         <label>
                             <span>Institusi / Afiliasi</span>
                             <input type="text" wire:model.defer="surveyInstansi" placeholder="Instansi akan terisi otomatis setelah nomor MOU/PKS/IA valid" />
-                            {{-- <span class="field-note">Isi jika belum terisi otomatis atau untuk menyesuaikan nama institusi.</span> --}}
                             @error('surveyInstansi') <span class="field-error">{{ $message }}</span> @enderror
                         </label>
                         <label>
@@ -651,24 +710,24 @@
         }
 
         .tab-count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.5rem;
-    height: 1.5rem;
-    padding: 0 0.4rem;
-    margin-left: 0.4rem;
-    border-radius: 999px;
-    background: rgba(148, 163, 184, 0.15);
-    color: inherit;
-    font-size: 0.75rem;
-    font-weight: 700;
-}
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 1.5rem;
+            height: 1.5rem;
+            padding: 0 0.4rem;
+            margin-left: 0.4rem;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.15);
+            color: inherit;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
 
-.tab-button.active .tab-count {
-    background: rgba(255, 255, 255, 0.2);
-    color: white;
-}
+        .tab-button.active .tab-count {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+        }
 
         .info-card,
         .survey-card {
@@ -773,9 +832,8 @@
             font-weight: 600;
         }
 
-        .survey-form {
-            display: grid;
-            gap: 1.25rem;
+        .alert-admin {
+            margin-bottom: 1rem;
         }
 
         .survey-form {
@@ -905,52 +963,9 @@
             transform: translateY(-2px);
         }
 
-
-        
-
-        .field-error {
-            color: #b91c1c;
-            font-size: 0.9rem;
-        }
-
-        .btn-submit {
-            width: fit-content;
-            background: var(--primary);
-            color: white;
-            border: none;
-            padding: 1rem 1.75rem;
-            border-radius: 16px;
-            font-weight: 700;
-            cursor: pointer;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-        }
-
         .btn-submit:hover {
             transform: translateY(-1px);
             box-shadow: 0 14px 30px rgba(37, 99, 235, 0.18);
-        }
-
-        .survey-toast {
-            display: none;
-            position: fixed;
-            top: 1rem;
-            right: 1rem;
-            z-index: 50;
-            background: rgba(34, 197, 94, 0.95);
-            color: white;
-            padding: 1rem 1.25rem;
-            border-radius: 16px;
-            box-shadow: 0 16px 40px rgba(15, 23, 42, 0.18);
-            font-weight: 600;
-            opacity: 0;
-            transition: opacity 0.25s ease, transform 0.25s ease;
-            transform: translateY(-10px);
-        }
-
-        .survey-toast.visible {
-            display: block;
-            opacity: 1;
-            transform: translateY(0);
         }
 
         /* Table UI */
@@ -1046,6 +1061,14 @@
             background: rgba(255, 255, 255, 0.5);
         }
 
+        /* ===== Admin view: nilai yang sedang disembunyikan ===== */
+        .glass-table td.contact-hidden {
+            color: var(--text-muted);
+            opacity: 0.5;
+            text-decoration: line-through;
+            font-style: italic;
+        }
+
         .mitra-name-cell {
             display: flex;
             align-items: center;
@@ -1089,7 +1112,6 @@
             background: rgba(255, 255, 255, 0.3);
         }
         
-        /* Fix for Livewire's default pagination SVGs missing Tailwind */
         .pagination-container nav svg {
             width: 1.25rem;
             height: 1.25rem;
@@ -1107,6 +1129,103 @@
             .pagination-container .sm\:flex-1 { flex: 1 1 0%; }
             .pagination-container .sm\:items-center { align-items: center; }
             .pagination-container .sm\:justify-between { justify-content: space-between; }
+        }
+
+        /* ================================================================ */
+        /* ADMIN CONTACT TOOLBAR (khusus admin, tampil di tab Mitra)        */
+        /* ================================================================ */
+        .admin-contact-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            flex-wrap: wrap;
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(59, 130, 246, 0.08) 100%);
+            border: 1px solid rgba(99, 102, 241, 0.25);
+            border-radius: 16px;
+            padding: 1rem 1.25rem;
+            margin-bottom: 1.25rem;
+            box-shadow: 0 8px 20px -8px rgba(79, 70, 229, 0.18);
+        }
+
+        .admin-toolbar-info {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            flex: 1;
+            min-width: 240px;
+        }
+
+        .admin-shield-icon {
+            width: 26px;
+            height: 26px;
+            color: #4f46e5;
+            flex-shrink: 0;
+        }
+
+        .admin-toolbar-title {
+            font-weight: 700;
+            font-size: 0.95rem;
+            color: var(--text-main);
+            letter-spacing: -0.2px;
+        }
+
+        .admin-toolbar-subtitle {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+            line-height: 1.4;
+        }
+
+        .admin-toolbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .admin-master-checkbox {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.55rem 0.9rem;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.75);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .admin-master-checkbox:hover {
+            background: rgba(255, 255, 255, 0.95);
+            border-color: rgba(99, 102, 241, 0.55);
+        }
+
+        .admin-master-checkbox input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            accent-color: #4f46e5;
+            cursor: pointer;
+            margin: 0;
+        }
+
+        .admin-master-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-main);
+            white-space: nowrap;
+        }
+
+        @media (max-width: 640px) {
+            .admin-contact-toolbar {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .admin-toolbar-actions {
+                flex-direction: column;
+                align-items: stretch;
+            }
         }
 
         /* Case Study Filter Bar */
@@ -1432,6 +1551,47 @@
 
         .dark .empty-state {
             border-color: #475569;
+        }
+
+        /* ============ DARK MODE: Admin Contact Toolbar ============ */
+        .dark .admin-contact-toolbar {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.18) 0%, rgba(59, 130, 246, 0.15) 100%);
+            border-color: rgba(129, 140, 248, 0.35);
+        }
+
+        .dark .admin-toolbar-title {
+            color: #e2e8f0;
+        }
+
+        .dark .admin-toolbar-subtitle {
+            color: #94a3b8;
+        }
+
+        .dark .admin-shield-icon {
+            color: #a5b4fc;
+        }
+
+        .dark .alert-admin {
+            background: rgba(16, 185, 129, 0.15);
+            border-color: rgba(16, 185, 129, 0.3);
+            color: #6ee7b7;
+        }
+
+        .dark .admin-master-checkbox {
+            background: rgba(30, 41, 59, 0.7);
+            border-color: rgba(129, 140, 248, 0.4);
+        }
+
+        .dark .admin-master-checkbox:hover {
+            background: rgba(30, 41, 59, 0.95);
+        }
+
+        .dark .admin-master-label {
+            color: #e2e8f0;
+        }
+
+        .dark .glass-table td.contact-hidden {
+            color: #94a3b8;
         }
     </style>
     <script>
