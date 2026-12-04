@@ -241,6 +241,53 @@
                     <i data-lucide="search" class="search-icon"></i>
                     <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari nama mitra..." class="search-input">
                 </div>
+                @php
+                    $activeMitraFilterCount = (int) ($mitraKategori !== '') + (int) ($mitraNegara !== '');
+                @endphp
+                <button
+                    type="button"
+                    class="mitra-filter-toggle"
+                    wire:click="$toggle('showMitraFilters')"
+                    aria-controls="mitra-filter-panel"
+                    aria-expanded="{{ $showMitraFilters ? 'true' : 'false' }}"
+                >
+                    <i data-lucide="list-filter" class="cs-icon"></i>
+                    Filter
+                    @if($activeMitraFilterCount > 0)
+                        <span class="mitra-filter-count">{{ $activeMitraFilterCount }}</span>
+                    @endif
+                </button>
+            </div>
+
+            <div class="mitra-filter-bar" id="mitra-filter-panel" @if(!$showMitraFilters) hidden @endif>
+                <div class="mitra-filter-grid">
+                    <label class="mitra-filter-field">
+                        <span>Kategori Mitra</span>
+                        <select wire:model.live="mitraKategori" class="cs-filter-select">
+                            <option value="">Semua Kategori</option>
+                            @foreach($mitraKategoriOptions as $id => $kategori)
+                                <option value="{{ $id }}">{{ $kategori }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+
+                    <label class="mitra-filter-field">
+                        <span>Negara</span>
+                        <select wire:model.live="mitraNegara" class="cs-filter-select">
+                            <option value="">Semua Negara</option>
+                            @foreach($mitraNegaraOptions as $id => $negara)
+                                <option value="{{ $id }}">{{ $negara }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                </div>
+
+                @if($activeMitraFilterCount > 0)
+                    <button type="button" wire:click="resetMitraFilters" class="cs-btn-reset">
+                        <i data-lucide="rotate-ccw" class="cs-icon"></i>
+                        Reset Filter
+                    </button>
+                @endif
             </div>
             
             <table class="glass-table">
@@ -308,7 +355,7 @@
                         <td colspan="{{ $totalColumns }}" class="text-center py-8">
                             <div class="empty-state-small">
                                 <i data-lucide="users" class="empty-icon-small"></i>
-                                <p>Belum ada data Mitra.</p>
+                                <p>{{ $search !== '' || $mitraKategori !== '' || $mitraNegara !== '' ? 'Tidak ada mitra yang sesuai dengan pencarian atau filter.' : 'Belum ada data Mitra.' }}</p>
                             </div>
                         </td>
                     </tr>
@@ -986,7 +1033,9 @@
             padding: 1.25rem 1.5rem;
             border-bottom: 1px solid var(--card-border);
             display: flex;
-            justify-content: flex-end;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
             background: rgba(255, 255, 255, 0.5);
             border-top-left-radius: 16px;
             border-top-right-radius: 16px;
@@ -995,6 +1044,8 @@
         .search-box {
             position: relative;
             width: 300px;
+            min-width: 0;
+            flex: 1;
             max-width: 100%;
         }
 
@@ -1253,6 +1304,70 @@
             flex: 1;
         }
 
+        .mitra-filter-bar {
+            padding: 1.25rem 1.5rem;
+            border-bottom: 1px solid var(--card-border);
+            background: rgba(255, 255, 255, 0.35);
+        }
+
+        .mitra-filter-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(180px, 1fr));
+            gap: 1.25rem;
+            max-width: 720px;
+        }
+
+        .mitra-filter-field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+            min-width: 0;
+        }
+
+        .mitra-filter-field > span {
+            font-size: 0.82rem;
+        }
+
+        .mitra-filter-toggle {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            min-height: 40px;
+            padding: 0.55rem 1rem;
+            border: 1px solid rgba(37, 99, 235, 0.25);
+            border-radius: 10px;
+            background: rgba(37, 99, 235, 0.08);
+            color: var(--primary);
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+
+        .mitra-filter-toggle:hover {
+            background: rgba(37, 99, 235, 0.14);
+            border-color: rgba(37, 99, 235, 0.4);
+        }
+
+        .mitra-filter-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 20px;
+            height: 20px;
+            padding: 0 0.35rem;
+            border-radius: 999px;
+            background: var(--primary);
+            color: white;
+            font-size: 0.75rem;
+        }
+
+        .mitra-filter-bar > .cs-btn-reset {
+            margin-top: 1rem;
+        }
+
         .cs-filter-group {
             display: flex;
             align-items: center;
@@ -1322,6 +1437,12 @@
         }
 
         @media (max-width: 768px) {
+            .table-toolbar {
+                padding: 1rem;
+            }
+            .mitra-filter-grid {
+                grid-template-columns: 1fr;
+            }
             .cs-filter-bar {
                 flex-direction: column;
                 align-items: stretch;
@@ -1485,6 +1606,11 @@
         .dark .tab-list,
         .dark .table-toolbar {
             background: rgba(15, 23, 42, 0.72);
+            border-color: rgba(148, 163, 184, 0.2);
+        }
+
+        .dark .mitra-filter-bar {
+            background: rgba(15, 23, 42, 0.45);
             border-color: rgba(148, 163, 184, 0.2);
         }
 

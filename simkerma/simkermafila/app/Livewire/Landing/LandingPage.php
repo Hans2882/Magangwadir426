@@ -5,8 +5,10 @@ namespace App\Livewire\Landing;
 use Livewire\Component;
 use App\Models\Kerjasama;
 use App\Models\KuisionerKepuasan;
+use App\Models\MasterMitraIku;
 use App\Models\MasterProgramStudi;
 use App\Models\Mitra;
+use App\Models\Negara;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Validate;
 use Livewire\WithPagination;
@@ -18,6 +20,10 @@ class LandingPage extends Component
 
     public string $activeTab = 'caseStudies';
     public string $search = '';
+
+    public string $mitraKategori = '';
+    public string $mitraNegara = '';
+    public bool $showMitraFilters = false;
 
     public ?string $caseStudyYear = '';
     public ?string $caseStudyDateFrom = '';
@@ -79,6 +85,20 @@ class LandingPage extends Component
 
     public function updatedSearch()
     {
+        $this->resetPage();
+    }
+
+    public function updated($property): void
+    {
+        if (in_array($property, ['mitraKategori', 'mitraNegara'], true)) {
+            $this->resetPage();
+        }
+    }
+
+    public function resetMitraFilters(): void
+    {
+        $this->mitraKategori = '';
+        $this->mitraNegara = '';
         $this->resetPage();
     }
 
@@ -391,16 +411,26 @@ class LandingPage extends Component
             ->pluck('nama_prodi', 'id')
             ->toArray();
 
+        $mitraKategoriOptions = MasterMitraIku::orderBy('kategori')
+            ->pluck('kategori', 'id')
+            ->toArray();
+
+        $mitraNegaraOptions = Negara::orderBy('nama_negara')
+            ->pluck('nama_negara', 'id')
+            ->toArray();
+
         $mitras = Mitra::with(['negara', 'kategori'])
             ->when($this->search, function ($query) {
                 $query->where('nama_mitra', 'like', '%' . $this->search . '%');
             })
             ->whereHas('kerjasamas', function ($query) {
-                $query->where(function ($q) {
-                    $q->whereNull('tanggal_akhir')
-                      ->orWhereDate('tanggal_akhir', '>=', now());
+                $query->where(function ($dates) {
+                    $dates->whereNull('tanggal_akhir')
+                        ->orWhereDate('tanggal_akhir', '>=', now());
                 });
             })
+            ->when($this->mitraKategori !== '', fn ($query) => $query->where('kategori_id', $this->mitraKategori))
+            ->when($this->mitraNegara !== '', fn ($query) => $query->where('negara_id', $this->mitraNegara))
             ->orderBy('nama_mitra')
             ->paginate(10);
 
@@ -412,6 +442,8 @@ class LandingPage extends Component
             'pressReleaseCount' => $pressReleaseCount,
             'pressReleaseYears' => $pressReleaseYears,
             'programStudiOptions' => $programStudiOptions,
+            'mitraKategoriOptions' => $mitraKategoriOptions,
+            'mitraNegaraOptions' => $mitraNegaraOptions,
             'mitras' => $mitras,
         ]);
     }
