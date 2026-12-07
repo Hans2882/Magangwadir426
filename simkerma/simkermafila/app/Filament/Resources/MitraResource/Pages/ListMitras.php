@@ -11,11 +11,46 @@ use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ListMitras extends ListRecords
 {
     protected static string $resource = MitraResource::class;
+
+    protected ?bool $cachedAllContactsVisible = null;
+
+    public function isMahasiswaUser(): bool
+    {
+        return (bool) Auth::user()?->isMahasiswa();
+    }
+
+    public function isDosenUser(): bool
+    {
+        return (bool) Auth::user()?->isDosen();
+    }
+
+    public function canManageOrExport(): bool
+    {
+        return ! $this->isMahasiswaUser() && ! $this->isDosenUser();
+    }
+
+    public function areAllContactsVisible(): bool
+    {
+        if ($this->cachedAllContactsVisible !== null) {
+            return $this->cachedAllContactsVisible;
+        }
+
+        $this->cachedAllContactsVisible = ! Mitra::query()
+            ->where(function (Builder $q): void {
+                $q->where('tampilkan_telepon', false)
+                    ->orWhere('tampilkan_email', false)
+                    ->orWhere('tampilkan_alamat', false);
+            })
+            ->exists();
+
+        return $this->cachedAllContactsVisible;
+    }
 
     protected function getHeaderActions(): array
     {
@@ -23,6 +58,7 @@ class ListMitras extends ListRecords
             Actions\Action::make('api')
                 ->label('Lihat API')
                 ->icon('heroicon-o-code-bracket')
+                ->visible(fn (): bool => $this->canManageOrExport())
                 ->modalHeading('API Data Mitra')
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Tutup')
@@ -56,6 +92,7 @@ class ListMitras extends ListRecords
                 ->label('Export Excel')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('success')
+                ->visible(fn (): bool => $this->canManageOrExport())
                 ->action(function () {
                     $query = $this->getFilteredTableQuery();
                     $suffix = $this->activeTab === 'luar_negeri' ? 'Luar_Negeri' : 'Dalam_Negeri';
@@ -68,7 +105,8 @@ class ListMitras extends ListRecords
 
             Actions\CreateAction::make()
                 ->label('Tambah Mitra')
-                ->icon('heroicon-o-plus'),
+                ->icon('heroicon-o-plus')
+                ->visible(fn (): bool => $this->canManageOrExport()),
         ];
     }
 
@@ -110,16 +148,16 @@ class ListMitras extends ListRecords
 
     protected function getTableQuery(): Builder
     {
+        $query = static::getResource()::getEloquentQuery();
+
         if ($this->activeTab === 'luar_negeri') {
-            return Mitra::query()
-                ->where('negara_id', '>=', 1);
+            return $query->where('negara_id', '>=', 1);
         }
 
-        return Mitra::query()
-            ->where(function ($query) {
-                $query->whereNull('negara_id')
-                    ->orWhere('negara_id', '<', 1);
-            });
+        return $query->where(function ($subQuery) {
+            $subQuery->whereNull('negara_id')
+                ->orWhere('negara_id', '<', 1);
+        });
     }
 
     public function table(Table $table): Table
@@ -127,9 +165,9 @@ class ListMitras extends ListRecords
         return $table
             ->recordAction(null)
             ->recordUrl(
-                fn ($record) => MitraResource::getUrl('view', [
-                    'record' => $record,
-                ])
+                fn ($record) => $this->isMahasiswaUser()
+                    ? null
+                    : MitraResource::getUrl('view', ['record' => $record])
             )
 
             ->columns([
@@ -155,20 +193,32 @@ class ListMitras extends ListRecords
                             $livewire->activeTab === 'luar_negeri'
                     ),
 
+                Tables\Columns\TextColumn::make('qs_rank')
+                    ->label('QS Rank')
+                    ->formatStateUsing(fn ($state) => $state ? '#' . $state : '-')
+                    ->default('-')
+                    ->sortable()
+                    ->visible(
+                        fn ($livewire) =>
+                            $livewire->isMahasiswaUser() && $livewire->activeTab === 'luar_negeri'
+                    ),
+
                 Tables\Columns\TextColumn::make('telepon')
                     ->label('No. Telepon')
                     ->default('-')
                     ->visible(
-                        fn ($livewire) =>
-                            $livewire->activeTab !== 'luar_negeri'
+                        fn ($livewire) => $livewire->isMahasiswaUser()
+                            ? $livewire->areAllContactsVisible()
+                            : ($livewire->activeTab !== 'luar_negeri')
                     ),
 
                 Tables\Columns\TextColumn::make('email')
                     ->label('Email')
                     ->default('-')
                     ->visible(
-                        fn ($livewire) =>
-                            $livewire->activeTab !== 'luar_negeri'
+                        fn ($livewire) => $livewire->isMahasiswaUser()
+                            ? $livewire->areAllContactsVisible()
+                            : ($livewire->activeTab !== 'luar_negeri')
                     ),
 
                 Tables\Columns\TextColumn::make('alamat')
@@ -176,15 +226,19 @@ class ListMitras extends ListRecords
                     ->limit(40)
                     ->default('-')
                     ->visible(
-                        fn ($livewire) =>
-                            $livewire->activeTab !== 'luar_negeri'
+                        fn ($livewire) => $livewire->isMahasiswaUser()
+                            ? $livewire->areAllContactsVisible()
+                            : ($livewire->activeTab !== 'luar_negeri')
                     ),
             ])
 
             ->actions([
-                \Filament\Actions\ViewAction::make(),
-                \Filament\Actions\EditAction::make(),
-                \Filament\Actions\DeleteAction::make(),
+                \Filament\Actions\ViewAction::make()
+                    ->visible(fn (): bool => ! $this->isMahasiswaUser()),
+                \Filament\Actions\EditAction::make()
+                    ->visible(fn (): bool => $this->canManageOrExport()),
+                \Filament\Actions\DeleteAction::make()
+                    ->visible(fn (): bool => $this->canManageOrExport()),
             ])
 
             ->paginated([10, 25, 50, 100])
@@ -197,11 +251,12 @@ class ListMitras extends ListRecords
                         'AKAN BERAKHIR' => 'Akan Berakhir',
                         'BERAKHIR' => 'Berakhir',
                     ])
-                    ->default('AKTIF')
+                    ->default(fn (): ?string => $this->isMahasiswaUser() ? null : 'AKTIF')
+                    ->visible(fn (): bool => ! $this->isMahasiswaUser())
                     ->query(function (Builder $query, array $data): Builder {
                         $status = $data['value'] ?? null;
 
-                        if (!$status) {
+                        if (!$status || $this->isMahasiswaUser()) {
                             return $query;
                         }
 
@@ -272,6 +327,7 @@ class ListMitras extends ListRecords
                 */
                 Tables\Filters\SelectFilter::make('status_kerjasama')
                     ->label('Status Kerjasama')
+                    ->visible(fn (): bool => ! $this->isMahasiswaUser())
                     ->options([
                         'none' => 'Belum Ada Kerjasama',
                         'active' => 'Aktif',
@@ -428,8 +484,16 @@ class ListMitras extends ListRecords
                         }
 
                         return $query->where(function (Builder $outer) use ($jurusans, $prodis, $sertakanMou) {
-                            $outer->whereHas('kerjasamas', function (Builder $k) use ($jurusans, $prodis) {
+                            $onlyActiveForMahasiswa = $this->isMahasiswaUser();
+
+                            $outer->whereHas('kerjasamas', function (Builder $k) use ($jurusans, $prodis, $onlyActiveForMahasiswa) {
                                 $k->whereIn('jenis_dokumen_id', [2, 3, 4, 5, 6])
+                                    ->when($onlyActiveForMahasiswa, function (Builder $activeQ): void {
+                                        $activeQ->where(function (Builder $dateQ): void {
+                                            $dateQ->whereNull('tanggal_akhir')
+                                                ->orWhereDate('tanggal_akhir', '>=', now()->startOfDay());
+                                        });
+                                    })
                                     ->when(! empty($jurusans), function (Builder $jq) use ($jurusans) {
                                         $jq->where(function (Builder $sub) use ($jurusans) {
                                             $sub->whereHas('jurusans', fn ($q) => $q->whereIn('master_jurusans.id', $jurusans))
@@ -442,8 +506,14 @@ class ListMitras extends ListRecords
                             });
 
                             if ($sertakanMou) {
-                                $outer->orWhereHas('kerjasamas', function (Builder $mou) {
-                                    $mou->whereIn('jenis_dokumen_id', [1, 7]);
+                                $outer->orWhereHas('kerjasamas', function (Builder $mou) use ($onlyActiveForMahasiswa) {
+                                    $mou->whereIn('jenis_dokumen_id', [1, 7])
+                                        ->when($onlyActiveForMahasiswa, function (Builder $activeQ): void {
+                                            $activeQ->where(function (Builder $dateQ): void {
+                                                $dateQ->whereNull('tanggal_akhir')
+                                                    ->orWhereDate('tanggal_akhir', '>=', now()->startOfDay());
+                                            });
+                                        });
                                 });
                             }
                         });

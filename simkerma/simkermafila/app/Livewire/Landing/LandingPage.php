@@ -27,6 +27,42 @@ class LandingPage extends Component
     public ?string $pressReleaseDateFrom = '';
     public ?string $pressReleaseDateTo = '';
 
+    /**
+     * Master checkbox: tampilkan/sembunyikan SEMUA kontak semua mitra.
+     * true  = tampilkan semua
+     * false = sembunyikan semua
+     */
+    public bool $allContactsVisible = false;
+
+    public function mount(): void
+    {
+        $this->allContactsVisible = ! Mitra::query()
+            ->where(function ($q) {
+                $q->where('tampilkan_telepon', false)
+                  ->orWhere('tampilkan_email', false)
+                  ->orWhere('tampilkan_alamat', false);
+            })
+            ->exists();
+    }
+
+    /**
+     * Dipanggil otomatis oleh Livewire saat $allContactsVisible berubah.
+     */
+    public function updatedAllContactsVisible($value): void
+    {
+        abort_unless(auth()->check() && !auth()->user()->isMahasiswa(), 403);
+
+        Mitra::query()->update([
+            'tampilkan_telepon' => (bool) $value,
+            'tampilkan_email'   => (bool) $value,
+            'tampilkan_alamat'  => (bool) $value,
+        ]);
+
+        session()->flash('success', $value
+            ? 'Semua data kontak mitra berhasil ditampilkan kembali.'
+            : 'Semua data kontak mitra berhasil disembunyikan dari landing page.');
+    }
+
     public function resetCaseStudyFilters(): void
     {
         $this->caseStudyYear = '';
@@ -230,7 +266,6 @@ class LandingPage extends Component
             $this->surveyInstansi = $first->mitra->nama_mitra;
         }
 
-        // prepare suggestions array for the view
         $this->suggestions = $matches->map(function ($item) {
             return [
                 'id' => $item->id,
@@ -285,99 +320,99 @@ class LandingPage extends Component
     }
 
     public function render()
-{
-    // Case Study: jenis_dokumen_id = 8, status = Selesai
-    $caseStudyQuery = Kerjasama::query()
-        ->where('jenis_dokumen_id', 8)
-        ->where('status_workflow', 'Selesai')
-        ->when($this->caseStudyYear, function ($q) {
-            $q->where(function ($sub) {
-                $sub->where('tahun', $this->caseStudyYear)
-                    ->orWhereYear('tanggal_awal', $this->caseStudyYear);
+    {
+        // Case Study: jenis_dokumen_id = 8, status = Selesai
+        $caseStudyQuery = Kerjasama::query()
+            ->where('jenis_dokumen_id', 8)
+            ->where('status_workflow', 'Selesai')
+            ->when($this->caseStudyYear, function ($q) {
+                $q->where(function ($sub) {
+                    $sub->where('tahun', $this->caseStudyYear)
+                        ->orWhereYear('tanggal_awal', $this->caseStudyYear);
+                });
+            })
+            ->when($this->caseStudyDateFrom, function ($q) {
+                $q->whereDate('tanggal_awal', '>=', $this->caseStudyDateFrom);
+            })
+            ->when($this->caseStudyDateTo, function ($q) {
+                $q->whereDate('tanggal_awal', '<=', $this->caseStudyDateTo);
             });
-        })
-        ->when($this->caseStudyDateFrom, function ($q) {
-            $q->whereDate('tanggal_awal', '>=', $this->caseStudyDateFrom);
-        })
-        ->when($this->caseStudyDateTo, function ($q) {
-            $q->whereDate('tanggal_awal', '<=', $this->caseStudyDateTo);
-        });
 
-    $caseStudyCount = (clone $caseStudyQuery)->count();
+        $caseStudyCount = (clone $caseStudyQuery)->count();
 
-    $caseStudies = $caseStudyQuery
-        ->with(['mitra', 'mitra.negara'])
-        ->latest('tanggal_awal')
-        ->get();
+        $caseStudies = $caseStudyQuery
+            ->with(['mitra', 'mitra.negara'])
+            ->latest('tanggal_awal')
+            ->get();
 
-    $caseStudyYears = Kerjasama::query()
-        ->where('jenis_dokumen_id', 8)
-        ->where('status_workflow', 'Selesai')
-        ->whereNotNull('tanggal_awal')
-        ->selectRaw('DISTINCT YEAR(tanggal_awal) as year')
-        ->orderByDesc('year')
-        ->pluck('year')
-        ->toArray();
+        $caseStudyYears = Kerjasama::query()
+            ->where('jenis_dokumen_id', 8)
+            ->where('status_workflow', 'Selesai')
+            ->whereNotNull('tanggal_awal')
+            ->selectRaw('DISTINCT YEAR(tanggal_awal) as year')
+            ->orderByDesc('year')
+            ->pluck('year')
+            ->toArray();
 
-    // Press Release: jenis_dokumen_id = 9, status = Selesai
-    $pressReleaseQuery = Kerjasama::query()
-        ->where('jenis_dokumen_id', 9)
-        ->where('status_workflow', 'Selesai')
-        ->when($this->pressReleaseYear, function ($q) {
-            $q->where(function ($sub) {
-                $sub->where('tahun', $this->pressReleaseYear)
-                    ->orWhereYear('tanggal_awal', $this->pressReleaseYear);
+        // Press Release: jenis_dokumen_id = 9, status = Selesai
+        $pressReleaseQuery = Kerjasama::query()
+            ->where('jenis_dokumen_id', 9)
+            ->where('status_workflow', 'Selesai')
+            ->when($this->pressReleaseYear, function ($q) {
+                $q->where(function ($sub) {
+                    $sub->where('tahun', $this->pressReleaseYear)
+                        ->orWhereYear('tanggal_awal', $this->pressReleaseYear);
+                });
+            })
+            ->when($this->pressReleaseDateFrom, function ($q) {
+                $q->whereDate('tanggal_awal', '>=', $this->pressReleaseDateFrom);
+            })
+            ->when($this->pressReleaseDateTo, function ($q) {
+                $q->whereDate('tanggal_awal', '<=', $this->pressReleaseDateTo);
             });
-        })
-        ->when($this->pressReleaseDateFrom, function ($q) {
-            $q->whereDate('tanggal_awal', '>=', $this->pressReleaseDateFrom);
-        })
-        ->when($this->pressReleaseDateTo, function ($q) {
-            $q->whereDate('tanggal_awal', '<=', $this->pressReleaseDateTo);
-        });
 
-    $pressReleaseCount = (clone $pressReleaseQuery)->count();
+        $pressReleaseCount = (clone $pressReleaseQuery)->count();
 
-    $pressReleases = $pressReleaseQuery
-        ->with(['mitra', 'mitra.negara'])
-        ->latest('tanggal_awal')
-        ->get();
+        $pressReleases = $pressReleaseQuery
+            ->with(['mitra', 'mitra.negara'])
+            ->latest('tanggal_awal')
+            ->get();
 
-    $pressReleaseYears = Kerjasama::query()
-        ->where('jenis_dokumen_id', 9)
-        ->where('status_workflow', 'Selesai')
-        ->whereNotNull('tanggal_awal')
-        ->selectRaw('DISTINCT YEAR(tanggal_awal) as year')
-        ->orderByDesc('year')
-        ->pluck('year')
-        ->toArray();
+        $pressReleaseYears = Kerjasama::query()
+            ->where('jenis_dokumen_id', 9)
+            ->where('status_workflow', 'Selesai')
+            ->whereNotNull('tanggal_awal')
+            ->selectRaw('DISTINCT YEAR(tanggal_awal) as year')
+            ->orderByDesc('year')
+            ->pluck('year')
+            ->toArray();
 
-    $programStudiOptions = MasterProgramStudi::orderBy('nama_prodi', 'asc')
-        ->pluck('nama_prodi', 'id')
-        ->toArray();
+        $programStudiOptions = MasterProgramStudi::orderBy('nama_prodi', 'asc')
+            ->pluck('nama_prodi', 'id')
+            ->toArray();
 
-    $mitras = Mitra::with(['negara', 'kategori'])
-        ->when($this->search, function ($query) {
-            $query->where('nama_mitra', 'like', '%' . $this->search . '%');
-        })
-        ->whereHas('kerjasamas', function ($query) {
-            $query->where(function ($q) {
-                $q->whereNull('tanggal_akhir')
-                  ->orWhereDate('tanggal_akhir', '>=', now());
-            });
-        })
-        ->orderBy('nama_mitra')
-        ->paginate(10);
+        $mitras = Mitra::with(['negara', 'kategori'])
+            ->when($this->search, function ($query) {
+                $query->where('nama_mitra', 'like', '%' . $this->search . '%');
+            })
+            ->whereHas('kerjasamas', function ($query) {
+                $query->where(function ($q) {
+                    $q->whereNull('tanggal_akhir')
+                      ->orWhereDate('tanggal_akhir', '>=', now());
+                });
+            })
+            ->orderBy('nama_mitra')
+            ->paginate(10);
 
-    return view('livewire.landing.landing-page', [
-        'caseStudies' => $caseStudies,
-        'caseStudyCount' => $caseStudyCount,
-        'caseStudyYears' => $caseStudyYears,
-        'pressReleases' => $pressReleases,
-        'pressReleaseCount' => $pressReleaseCount,
-        'pressReleaseYears' => $pressReleaseYears,
-        'programStudiOptions' => $programStudiOptions,
-        'mitras' => $mitras,
-    ]);
-}
+        return view('livewire.landing.landing-page', [
+            'caseStudies' => $caseStudies,
+            'caseStudyCount' => $caseStudyCount,
+            'caseStudyYears' => $caseStudyYears,
+            'pressReleases' => $pressReleases,
+            'pressReleaseCount' => $pressReleaseCount,
+            'pressReleaseYears' => $pressReleaseYears,
+            'programStudiOptions' => $programStudiOptions,
+            'mitras' => $mitras,
+        ]);
+    }
 }
