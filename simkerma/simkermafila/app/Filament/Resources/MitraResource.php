@@ -28,12 +28,15 @@ class MitraResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
-    public static function canViewAny(): bool
+    protected static function isReadOnlyRole(): bool
     {
         $user = \Illuminate\Support\Facades\Auth::user();
-        if ($user?->isDosen()) {
-            return false;
-        }
+
+        return (bool) ($user?->isMahasiswa() || $user?->isDosen());
+    }
+
+    public static function canViewAny(): bool
+    {
         return parent::canViewAny();
     }
 
@@ -48,11 +51,34 @@ class MitraResource extends Resource
 
     public static function canCreate(): bool
     {
-        $user = \Illuminate\Support\Facades\Auth::user();
-        if ($user?->isMahasiswa() || $user?->isDosen()) {
+        if (static::isReadOnlyRole()) {
             return false;
         }
         return parent::canCreate();
+    }
+
+    public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        if (static::isReadOnlyRole()) {
+            return false;
+        }
+        return parent::canEdit($record);
+    }
+
+    public static function canDelete(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        if (static::isReadOnlyRole()) {
+            return false;
+        }
+        return parent::canDelete($record);
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        if (static::isReadOnlyRole()) {
+            return false;
+        }
+        return parent::canDeleteAny();
     }
 
     public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder

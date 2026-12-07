@@ -25,6 +25,16 @@ class ListMitras extends ListRecords
         return (bool) Auth::user()?->isMahasiswa();
     }
 
+    public function isDosenUser(): bool
+    {
+        return (bool) Auth::user()?->isDosen();
+    }
+
+    public function canManageOrExport(): bool
+    {
+        return ! $this->isMahasiswaUser() && ! $this->isDosenUser();
+    }
+
     public function areAllContactsVisible(): bool
     {
         if ($this->cachedAllContactsVisible !== null) {
@@ -48,7 +58,7 @@ class ListMitras extends ListRecords
             Actions\Action::make('api')
                 ->label('Lihat API')
                 ->icon('heroicon-o-code-bracket')
-                ->visible(fn (): bool => ! $this->isMahasiswaUser())
+                ->visible(fn (): bool => $this->canManageOrExport())
                 ->modalHeading('API Data Mitra')
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Tutup')
@@ -82,7 +92,7 @@ class ListMitras extends ListRecords
                 ->label('Export Excel')
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('success')
-                ->visible(fn (): bool => ! $this->isMahasiswaUser())
+                ->visible(fn (): bool => $this->canManageOrExport())
                 ->action(function () {
                     $query = $this->getFilteredTableQuery();
                     $suffix = $this->activeTab === 'luar_negeri' ? 'Luar_Negeri' : 'Dalam_Negeri';
@@ -96,7 +106,7 @@ class ListMitras extends ListRecords
             Actions\CreateAction::make()
                 ->label('Tambah Mitra')
                 ->icon('heroicon-o-plus')
-                ->visible(fn (): bool => ! $this->isMahasiswaUser()),
+                ->visible(fn (): bool => $this->canManageOrExport()),
         ];
     }
 
@@ -226,9 +236,9 @@ class ListMitras extends ListRecords
                 \Filament\Actions\ViewAction::make()
                     ->visible(fn (): bool => ! $this->isMahasiswaUser()),
                 \Filament\Actions\EditAction::make()
-                    ->visible(fn (): bool => ! $this->isMahasiswaUser()),
+                    ->visible(fn (): bool => $this->canManageOrExport()),
                 \Filament\Actions\DeleteAction::make()
-                    ->visible(fn (): bool => ! $this->isMahasiswaUser()),
+                    ->visible(fn (): bool => $this->canManageOrExport()),
             ])
 
             ->paginated([10, 25, 50, 100])

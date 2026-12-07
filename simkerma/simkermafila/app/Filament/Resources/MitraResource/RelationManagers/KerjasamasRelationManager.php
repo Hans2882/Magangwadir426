@@ -24,6 +24,33 @@ class KerjasamasRelationManager extends RelationManager
 
     protected static ?string $title = 'Daftar Kerjasama';
 
+    protected static function canExportForCurrentUser(): bool
+    {
+        $user = \Illuminate\Support\Facades\Auth::user();
+
+        return ! ($user?->isDosen() || $user?->isMahasiswa());
+    }
+
+    protected static function resolveDetailUrl($record): ?string
+    {
+        $jenisId = $record->jenis_dokumen_id;
+
+        if (in_array($jenisId, [1, 2]) && MouResource::canViewAny() && MouResource::canView($record)) {
+            return MouResource::getUrl('view', ['record' => $record]);
+        }
+        if (in_array($jenisId, [3, 5, 6]) && PksSpkResource::canViewAny() && PksSpkResource::canView($record)) {
+            return PksSpkResource::getUrl('view', ['record' => $record]);
+        }
+        if ($jenisId == 4 && IaResource::canViewAny() && IaResource::canView($record)) {
+            return IaResource::getUrl('view', ['record' => $record]);
+        }
+        if (in_array($jenisId, [8, 9]) && PelaporanKegiatanResource::canViewAny() && PelaporanKegiatanResource::canView($record)) {
+            return PelaporanKegiatanResource::getUrl('view', ['record' => $record]);
+        }
+
+        return null;
+    }
+
     public function table(Table $table): Table
     {
         return $table
@@ -127,6 +154,7 @@ class KerjasamasRelationManager extends RelationManager
         ->label('Export Excel')
         ->icon('heroicon-o-arrow-down-tray')
         ->color('success')
+        ->visible(fn (): bool => static::canExportForCurrentUser())
         ->action(function () {
             $query = $this->getFilteredTableQuery();
 
@@ -143,22 +171,8 @@ class KerjasamasRelationManager extends RelationManager
                     ->label('Halaman Detail')
                     ->icon('heroicon-o-arrow-top-right-on-square')
                     ->color('gray')
-                    ->url(function ($record) {
-                        $jenisId = $record->jenis_dokumen_id;
-                        if (in_array($jenisId, [1, 2])) {
-                            return MouResource::getUrl('view', ['record' => $record]);
-                        }
-                        if (in_array($jenisId, [3, 5, 6])) {
-                            return PksSpkResource::getUrl('view', ['record' => $record]);
-                        }
-                        if ($jenisId == 4) {
-                            return IaResource::getUrl('view', ['record' => $record]);
-                        }
-                        if (in_array($jenisId, [8, 9])) {
-                            return PelaporanKegiatanResource::getUrl('view', ['record' => $record]);
-                        }
-                        return null;
-                    })
+                    ->visible(fn ($record): bool => static::resolveDetailUrl($record) !== null)
+                    ->url(fn ($record): ?string => static::resolveDetailUrl($record))
                     ->openUrlInNewTab(),
             ])
             ->toolbarActions([
