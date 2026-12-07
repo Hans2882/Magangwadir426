@@ -31,10 +31,19 @@ class MitraResource extends Resource
     public static function canViewAny(): bool
     {
         $user = \Illuminate\Support\Facades\Auth::user();
-        if ($user?->isMahasiswa() || $user?->isDosen()) {
+        if ($user?->isDosen()) {
             return false;
         }
         return parent::canViewAny();
+    }
+
+    public static function canView(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        $user = \Illuminate\Support\Facades\Auth::user();
+        if ($user?->isMahasiswa()) {
+            return false;
+        }
+        return parent::canView($record);
     }
 
     public static function canCreate(): bool
@@ -44,6 +53,22 @@ class MitraResource extends Resource
             return false;
         }
         return parent::canCreate();
+    }
+
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        if (\Illuminate\Support\Facades\Auth::user()?->isMahasiswa()) {
+            $query->whereHas('kerjasamas', function (\Illuminate\Database\Eloquent\Builder $k): void {
+                $k->where(function (\Illuminate\Database\Eloquent\Builder $q): void {
+                    $q->whereNull('tanggal_akhir')
+                        ->orWhereDate('tanggal_akhir', '>=', now()->startOfDay());
+                });
+            });
+        }
+
+        return $query;
     }
 
     public static function form(Schema $schema): Schema
