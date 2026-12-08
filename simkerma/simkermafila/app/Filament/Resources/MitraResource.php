@@ -28,22 +28,73 @@ class MitraResource extends Resource
 
     protected static ?int $navigationSort = 2;
 
-    public static function canViewAny(): bool
+    protected static function isReadOnlyRole(): bool
     {
         $user = \Illuminate\Support\Facades\Auth::user();
-        if ($user?->isMahasiswa() || $user?->isDosen()) {
+
+        return (bool) ($user?->isMahasiswa() || $user?->isDosen());
+    }
+
+    public static function canViewAny(): bool
+    {
+        return parent::canViewAny();
+    }
+
+    public static function canView(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        $user = \Illuminate\Support\Facades\Auth::user();
+        if ($user?->isMahasiswa()) {
             return false;
         }
-        return parent::canViewAny();
+        return parent::canView($record);
     }
 
     public static function canCreate(): bool
     {
-        $user = \Illuminate\Support\Facades\Auth::user();
-        if ($user?->isMahasiswa() || $user?->isDosen()) {
+        if (static::isReadOnlyRole()) {
             return false;
         }
         return parent::canCreate();
+    }
+
+    public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        if (static::isReadOnlyRole()) {
+            return false;
+        }
+        return parent::canEdit($record);
+    }
+
+    public static function canDelete(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        if (static::isReadOnlyRole()) {
+            return false;
+        }
+        return parent::canDelete($record);
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        if (static::isReadOnlyRole()) {
+            return false;
+        }
+        return parent::canDeleteAny();
+    }
+
+    public static function getEloquentQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = parent::getEloquentQuery();
+
+        if (\Illuminate\Support\Facades\Auth::user()?->isMahasiswa()) {
+            $query->whereHas('kerjasamas', function (\Illuminate\Database\Eloquent\Builder $k): void {
+                $k->where(function (\Illuminate\Database\Eloquent\Builder $q): void {
+                    $q->whereNull('tanggal_akhir')
+                        ->orWhereDate('tanggal_akhir', '>=', now()->startOfDay());
+                });
+            });
+        }
+
+        return $query;
     }
 
     public static function form(Schema $schema): Schema
