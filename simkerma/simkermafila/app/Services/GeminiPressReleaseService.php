@@ -304,7 +304,7 @@ class GeminiPressReleaseService
                 }
 
                 Notification::make()
-                    ->title('Menganalisis Berita via Gemini AI...')
+                    ->title('Menganalisis Berita dengan AI...')
                     ->info()
                     ->send();
 
