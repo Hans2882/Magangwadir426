@@ -127,7 +127,7 @@ class GeminiPressReleaseService
         $kategoriMap = $formatMap(MasterMitraIku::pluck('kategori', 'id')->toArray());
         $bidangMap = $formatMap(MasterKegiatan::pluck('bidang_kerjasama', 'id')->toArray());
 
-        $isQwen = strtolower((string) config('services.ai_ocr.driver', 'qwen')) === 'qwen';
+        $isQwen = QwenOcrClient::shouldUseQwen();
 
         if ($isQwen) {
             $prompt = "Extract Polinema Indonesian news/press release into JSON (null if absent). Use exact separate keys:\n"
@@ -152,6 +152,10 @@ class GeminiPressReleaseService
             $cleanArticle = trim((string) preg_replace('/\s+/u', ' ', $articleText));
 
             return (new QwenOcrClient())->requestJson($prompt . "\nARTICLE:\n" . $cleanArticle);
+        }
+
+        if (config('services.qwen.strict', true)) {
+            return QwenOcrClient::strictCloudBlockError();
         }
 
         $apiKey = config('services.gemini.api_key');

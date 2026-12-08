@@ -40,6 +40,7 @@ return [
     ],
 
     'qwen' => [
+        'strict'   => env('QWEN_STRICT_MODE', true),
         'protocol' => env('QWEN_PROTOCOL', 'ollama'),
         'base_url' => env('QWEN_API_BASE_URL', 'http://127.0.0.1:11434'),
         'api_key'  => env('QWEN_API_KEY'),

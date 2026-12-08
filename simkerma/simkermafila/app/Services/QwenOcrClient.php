@@ -8,6 +8,22 @@ use Illuminate\Support\Facades\Log;
 
 class QwenOcrClient
 {
+    public static function shouldUseQwen(): bool
+    {
+        return (bool) config('services.qwen.strict', true)
+            || strtolower((string) config('services.ai_ocr.driver', 'qwen')) === 'qwen';
+    }
+
+    public static function strictCloudBlockError(): array
+    {
+        Log::warning('Strict Qwen VM-only mode aktif: panggilan ke Google Gemini Cloud diblokir.');
+
+        return [
+            'success' => false,
+            'error' => 'Mode VM Qwen-only aktif; panggilan ke Google Gemini Cloud dinonaktifkan.',
+        ];
+    }
+
     /**
      * Send a text and/or image extraction request to the configured Qwen API (Ollama or OpenAI-compatible).
      *
@@ -25,6 +41,10 @@ class QwenOcrClient
 
         if ($baseUrl === '' || $model === '') {
             return ['success' => false, 'error' => 'Konfigurasi QWEN_API_BASE_URL atau QWEN_MODEL belum diatur.'];
+        }
+
+        if (! preg_match('#^https?://#i', $baseUrl)) {
+            return ['success' => false, 'error' => "QWEN_API_BASE_URL tidak valid ({$baseUrl}). Gunakan skema http:// atau https://."];
         }
 
         if ($protocol === 'openai') {
@@ -86,14 +106,14 @@ class QwenOcrClient
 
             if (!$response->successful()) {
                 Log::error('Qwen Ollama API Error: ' . $response->body());
-                return ['success' => false, 'error' => 'Gagal menghubungi layanan AI Qwen lokal (HTTP ' . $response->status() . ').'];
+                return ['success' => false, 'error' => 'Gagal menghubungi API Qwen VM (' . $baseUrl . ', HTTP ' . $response->status() . ').'];
             }
 
             $content = (string) ($response->json('message.content') ?? $response->json('response') ?? '');
             return $this->parseJsonResponse($content);
         } catch (ConnectionException $e) {
             Log::error('Qwen Ollama Connection/Timeout: ' . $e->getMessage());
-            return ['success' => false, 'error' => 'Koneksi ke server Qwen lokal timeout atau belum aktif (' . $baseUrl . ').'];
+            return ['success' => false, 'error' => 'Koneksi ke API Qwen VM timeout atau belum aktif (' . $baseUrl . ').'];
         } catch (\Throwable $e) {
             Log::error('Qwen Ollama Exception: ' . $e->getMessage());
             return ['success' => false, 'error' => 'Terjadi kesalahan saat memproses AI Qwen: ' . $e->getMessage()];

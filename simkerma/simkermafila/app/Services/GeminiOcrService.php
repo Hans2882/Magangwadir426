@@ -12,7 +12,7 @@ class GeminiOcrService
      */
     public function isUsingQwen(): bool
     {
-        return strtolower((string) config('services.ai_ocr.driver', 'qwen')) === 'qwen';
+        return QwenOcrClient::shouldUseQwen();
     }
 
     /**
@@ -20,9 +20,10 @@ class GeminiOcrService
      *
      * @param string $pdfContent The raw binary content of the PDF file.
      * @param string $filename The filename of the PDF (optional, used as a hint).
+     * @param array<int, array{mime_type: string, data: string}> $fallbackImages Pre-rendered page image(s) from client/caller.
      * @return array Returns an associative array of extracted data or error.
      */
-    public function extractFromPdfContent(string $pdfContent, string $filename = ''): array
+    public function extractFromPdfContent(string $pdfContent, string $filename = '', array $fallbackImages = []): array
     {
         if (empty($pdfContent)) {
             Log::error("PDF content is empty.");
@@ -33,8 +34,11 @@ class GeminiOcrService
 
         if ($this->isUsingQwen()) {
             $images = (new TesseractOcrService())->extractPageImages($pdfContent, $filename, 2);
+            if (empty($images) && !empty($fallbackImages)) {
+                $images = $fallbackImages;
+            }
             if (empty($images)) {
-                return ['success' => false, 'error' => 'Berkas PDF tidak memiliki teks maupun halaman citra yang dapat dibaca Qwen lokal.'];
+                return ['success' => false, 'error' => 'Berkas PDF tidak memiliki teks maupun halaman citra yang dapat dibaca Qwen VM.'];
             }
 
             return (new QwenOcrClient())->requestJson($prompt, $images);
@@ -661,6 +665,10 @@ class GeminiOcrService
      */
     protected function executeGeminiRequest(array $payload, string $apiKey): array
     {
+        if ($this->isUsingQwen()) {
+            return QwenOcrClient::strictCloudBlockError();
+        }
+
         try {
             $response = Http::withHeaders([
                 'Content-Type' => 'application/json',
@@ -708,6 +716,50 @@ class GeminiOcrService
             Log::error("Gemini OCR Exception: " . $e->getMessage());
             return ['success' => false, 'error' => 'Terjadi kesalahan sistem: ' . $e->getMessage()];
         }
+    }
+
+    public static function buildClientOcrCacheKey(int|string $userId, string $filename): string
+    {
+        $normalized = mb_strtolower(trim($filename));
+
+        return 'client_ocr:user:' . $userId . ':' . md5($normalized);
+    }
+
+    public static function consumeClientOcrResult(
+        int|string $userId,
+        string $filename,
+        TesseractOcrService $tesseractService
+    ): ?array {
+        $cached = \Illuminate\Support\Facades\Cache::pull(self::buildClientOcrCacheKey($userId, $filename));
+        if (! is_array($cached)) {
+            return null;
+        }
+
+        $text = trim((string) ($cached['text'] ?? ''));
+        $source = (string) ($cached['source'] ?? 'tesseract_js_client');
+        $quality = $tesseractService->evaluateQuality($text);
+
+        $firstPageImage = null;
+        $rawImage = $cached['first_page_image'] ?? null;
+        if (is_array($rawImage) && ! empty($rawImage['data_base64'])) {
+            $decoded = base64_decode((string) $rawImage['data_base64'], true);
+            if ($decoded !== false && $decoded !== '') {
+                $firstPageImage = [
+                    'mime_type' => (string) ($rawImage['mime_type'] ?? 'image/jpeg'),
+                    'data' => $decoded,
+                ];
+            }
+        }
+
+        return [
+            'success' => $text !== '',
+            'text' => $text,
+            'is_struggling' => $quality['is_struggling'],
+            'reason' => $quality['reason'],
+            'source' => $source,
+            'first_page_image' => $firstPageImage,
+            'from_client' => true,
+        ];
     }
 
     /**
@@ -759,12 +811,22 @@ class GeminiOcrService
                     $filenameForHint = basename($file);
                 }
                 
-                // 1. TAHAP 1: Coba Ekstraksi Teks Lokal Terlebih Dahulu (Tesseract / pdftotext)
+                // 1. TAHAP 1: Prioritaskan hasil OCR Client-Side (PDF.js / Tesseract.js), fallback opsional ke server
                 $tesseractService = new \App\Services\TesseractOcrService();
-                $localResult = $tesseractService->process($content, $filenameForHint);
+                $userId = \Illuminate\Support\Facades\Auth::id();
+                $localResult = ($userId !== null && $filenameForHint !== '')
+                    ? self::consumeClientOcrResult($userId, $filenameForHint, $tesseractService)
+                    : null;
+
+                if ($localResult !== null) {
+                    Log::info("Hybrid OCR: Menggunakan hasil OCR client-side [{$localResult['source']}], is_struggling=" . ($localResult['is_struggling'] ? 'true' : 'false'));
+                } else {
+                    $localResult = $tesseractService->process($content, $filenameForHint);
+                }
 
                 $result = null;
                 $methodUsed = '';
+                $fallbackImages = !empty($localResult['first_page_image']) ? [$localResult['first_page_image']] : [];
 
                 if ($localResult['success'] && !$localResult['is_struggling'] && !empty($localResult['text'])) {
                     $firstPageImage = $localResult['first_page_image'] ?? null;
@@ -815,7 +877,7 @@ class GeminiOcrService
                                     }
                                 } else {
                                     Log::info("Hybrid OCR: Nomor Polinema rusak dan gambar halaman 1 tidak tersedia, fallback ke {$driverLabel} Multimodal.");
-                                    $pdfFallback = $service->extractFromPdfContent($content, $filenameForHint);
+                                    $pdfFallback = $service->extractFromPdfContent($content, $filenameForHint, $fallbackImages);
                                     if ($pdfFallback['success']) {
                                         $result = $pdfFallback;
                                         $methodUsed = 'multimodal_fallback';
@@ -832,7 +894,7 @@ class GeminiOcrService
 
                 // 2. TAHAP 2: Fallback ke Multimodal jika tahap lokal tidak digunakan atau gagal
                 if (!$result || !$result['success']) {
-                    $result = $service->extractFromPdfContent($content, $filenameForHint);
+                    $result = $service->extractFromPdfContent($content, $filenameForHint, $fallbackImages);
                     if ($result['success']) {
                         $methodUsed = 'multimodal_fallback';
                     }
