@@ -283,12 +283,19 @@
     }
 </style>
 
+<script type="module" src="{{ asset('js/client-ocr.js') }}"></script>
 <script>
     document.addEventListener('livewire:init', () => {
         let isAutofillProcessing = false;
         let progressInterval = null;
         let currentPercent = 0;
         let autofillTriggered = false;
+        let bypassClientIntercept = false;
+        let isClientRunning = false;
+        let lastAutofillFieldRoot = null;
+
+        const clientOcrEndpoint = @json(route('autofill.client-ocr'));
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || @json(csrf_token());
 
         const container = document.getElementById('ai-autofill-loading-container');
         const topBar = document.getElementById('ai-top-bar-fill');
@@ -298,27 +305,64 @@
         const stepLabel = document.getElementById('ai-progress-step');
         const iconBox = document.getElementById('ai-icon-box');
 
-        // Track when user clicks "Mulai Proses" or "Mulai Ekstrak" on the confirmation modal
-        document.addEventListener('click', (e) => {
-            const btn = e.target.closest('button');
-            if (btn) {
-                const text = (btn.innerText || btn.textContent || '').trim();
-                if (text.includes('Mulai Proses') || text.includes('Mulai Ekstrak')) {
-                    autofillTriggered = true;
-                }
+        function isAutofillConfirmAction(btn, modal) {
+            const btnText = (btn?.innerText || btn?.textContent || '').trim();
+            if (
+                btnText.includes('Mulai Baca Berkas') ||
+                btnText.includes('Mulai Proses') ||
+                btnText.includes('Mulai Ekstrak')
+            ) {
+                return true;
             }
-        }, true);
 
-        // Track when modal form is submitted directly (e.g. via Enter key)
-        document.addEventListener('submit', (e) => {
-            const modal = e.target.closest('.fi-modal');
             if (modal) {
-                const text = modal.innerText || modal.textContent || '';
-                if (text.includes('Ekstrak Data Otomatis') || text.includes('Auto-Fill Press Release') || text.includes('Mulai Proses') || text.includes('Mulai Ekstrak')) {
-                    autofillTriggered = true;
-                }
+                const modalText = modal.innerText || modal.textContent || '';
+                return modalText.includes('Baca Dokumen Otomatis') || modalText.includes('Ekstrak Data Otomatis');
             }
-        }, true);
+
+            return false;
+        }
+
+        function startTimerSimulation(startPercent = 5) {
+            let elapsedMs = 0;
+            const intervalStep = 150;
+            clearInterval(progressInterval);
+
+            progressInterval = setInterval(() => {
+                if (!isAutofillProcessing) {
+                    clearInterval(progressInterval);
+                    return;
+                }
+
+                elapsedMs += intervalStep;
+
+                if (startPercent >= 80) {
+                    if (currentPercent < 96) {
+                        currentPercent += 0.45;
+                        updateProgressUI(
+                            currentPercent,
+                            'Memetakan data mitra, wilayah, nomor surat, & jurusan...',
+                            'Tahap 4 dari 4: Pemetaan Form'
+                        );
+                    }
+                    return;
+                }
+
+                if (elapsedMs < 1200) {
+                    currentPercent += 2.5;
+                    updateProgressUI(currentPercent, 'Membaca berkas dokumen...', 'Tahap 1 dari 4: Membaca berkas');
+                } else if (elapsedMs < 3500) {
+                    currentPercent += 1.8;
+                    updateProgressUI(currentPercent, 'Mengekstrak teks & isi dokumen...', 'Tahap 2 dari 4: Ekstraksi Teks');
+                } else if (elapsedMs < 8000) {
+                    currentPercent += 0.8;
+                    updateProgressUI(currentPercent, 'Menganalisis isi dokumen & mengekstrak data...', 'Tahap 3 dari 4: Analisis Data Dokumen');
+                } else if (currentPercent < 94) {
+                    currentPercent += 0.25;
+                    updateProgressUI(currentPercent, 'Memetakan data mitra, wilayah, nomor surat, & jurusan...', 'Tahap 4 dari 4: Pemetaan Form');
+                }
+            }, intervalStep);
+        }
 
         function updateProgressUI(percent, statusMsg, stepMsg) {
             currentPercent = Math.min(100, Math.max(0, percent));
@@ -331,54 +375,27 @@
             if (stepLabel && stepMsg) stepLabel.textContent = stepMsg;
         }
 
-        function startAutofillProgress() {
-            if (isAutofillProcessing) return;
-            isAutofillProcessing = true;
+        function startAutofillProgress({ manual = false, initialPercent = 5 } = {}) {
+            if (!isAutofillProcessing) {
+                isAutofillProcessing = true;
 
-            if (container) {
-                container.style.display = 'block';
-                document.body.style.overflow = 'hidden';
+                if (container) {
+                    container.style.display = 'block';
+                    document.body.style.overflow = 'hidden';
+                }
+
+                if (barFill) barFill.classList.remove('success');
+                if (iconBox) iconBox.classList.remove('success');
+
+                currentPercent = initialPercent;
+                updateProgressUI(initialPercent, 'Membaca berkas dokumen...', 'Tahap 1 dari 4: Membaca berkas');
             }
 
-            if (barFill) barFill.classList.remove('success');
-            if (iconBox) iconBox.classList.remove('success');
-
-            currentPercent = 5;
-            updateProgressUI(5, 'Membaca berkas dokumen...', 'Tahap 1 dari 4: Membaca berkas');
-
-            let elapsedMs = 0;
-            const intervalStep = 150; // Update every 150ms
-
-            clearInterval(progressInterval);
-            progressInterval = setInterval(() => {
-                if (!isAutofillProcessing) {
-                    clearInterval(progressInterval);
-                    return;
-                }
-
-                elapsedMs += intervalStep;
-
-                // Tahap 1: 0 - 1.2 detik (5% -> 25%)
-                if (elapsedMs < 1200) {
-                    currentPercent += 2.5;
-                    updateProgressUI(currentPercent, 'Membaca berkas dokumen...', 'Tahap 1 dari 4: Membaca berkas');
-                }
-                // Tahap 2: 1.2s - 3.5 detik (25% -> 55%)
-                else if (elapsedMs < 3500) {
-                    currentPercent += 1.8;
-                    updateProgressUI(currentPercent, 'Mengekstrak teks & isi dokumen...', 'Tahap 2 dari 4: Ekstraksi Teks');
-                }
-                // Tahap 3: 3.5s - 8 detik (55% -> 80%)
-                else if (elapsedMs < 8000) {
-                    currentPercent += 0.8;
-                    updateProgressUI(currentPercent, 'Menganalisis isi dokumen & mengekstrak data...', 'Tahap 3 dari 4: Analisis Data Dokumen');
-                }
-                // Tahap 4: 8s - 14 detik+ (80% -> 94%)
-                else if (currentPercent < 94) {
-                    currentPercent += 0.25;
-                    updateProgressUI(currentPercent, 'Memetakan data mitra, wilayah, nomor surat, & jurusan...', 'Tahap 4 dari 4: Pemetaan Form');
-                }
-            }, intervalStep);
+            if (manual) {
+                clearInterval(progressInterval);
+            } else {
+                startTimerSimulation(initialPercent);
+            }
         }
 
         function finishAutofillProgress(isSuccess = true) {
@@ -388,12 +405,10 @@
             if (!isAutofillProcessing) return;
 
             if (isSuccess) {
-                // Instantly reach 100%
                 updateProgressUI(100, 'Ekstraksi selesai! Mengisi formulir...', 'Selesai 100%');
                 if (barFill) barFill.classList.add('success');
                 if (iconBox) iconBox.classList.add('success');
 
-                // Keep 100% visible briefly so the user sees completion, then fade out
                 setTimeout(() => {
                     isAutofillProcessing = false;
                     if (container) container.style.display = 'none';
@@ -409,7 +424,109 @@
             }
         }
 
-        // Intercept Livewire network requests: ONLY trigger progress if "Mulai Proses" was clicked
+        async function runClientOcrBeforeSubmit(retriggerCallback) {
+            if (isClientRunning) return;
+            isClientRunning = true;
+
+            try {
+                startAutofillProgress({ manual: true, initialPercent: 5 });
+
+                const localFile = window.SimkermaClientOcr?.findLocalUploadFile?.(lastAutofillFieldRoot);
+                let result = { usedClientOcr: false };
+
+                if (localFile && window.SimkermaClientOcr?.processAndUpload) {
+                    result = await window.SimkermaClientOcr.processAndUpload(localFile, {
+                        endpoint: clientOcrEndpoint,
+                        csrfToken,
+                        onProgress: (percent, msg, step) => {
+                            updateProgressUI(percent, msg, step);
+                        },
+                    });
+                }
+
+                const resumePercent = result?.usedClientOcr ? 84 : Math.max(currentPercent, 25);
+                startTimerSimulation(resumePercent);
+                autofillTriggered = true;
+                bypassClientIntercept = true;
+                try {
+                    retriggerCallback();
+                } finally {
+                    bypassClientIntercept = false;
+                }
+            } finally {
+                isClientRunning = false;
+            }
+        }
+
+        // Capture click on hintAction "Isi Otomatis" and modal confirmation "Mulai Baca Berkas"
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('button');
+            if (!btn) return;
+
+            const text = (btn.innerText || btn.textContent || '').trim();
+            if (text.includes('Isi Otomatis')) {
+                lastAutofillFieldRoot = btn.closest('.fi-fo-field-wrp, .fi-fo-field, [data-field-wrapper]') || document;
+                return;
+            }
+
+            if (bypassClientIntercept) {
+                return;
+            }
+
+            const modal = btn.closest('.fi-modal');
+            const isDocAutofill = isAutofillConfirmAction(btn, modal);
+            const isPressRelease = text.includes('Mulai Ekstrak') || (modal && (modal.innerText || '').includes('Auto-Fill Press Release'));
+
+            if (isDocAutofill && !isPressRelease) {
+                const localFile = window.SimkermaClientOcr?.findLocalUploadFile?.(lastAutofillFieldRoot);
+                if (localFile) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.stopImmediatePropagation();
+                    runClientOcrBeforeSubmit(() => btn.click());
+                    return;
+                }
+                autofillTriggered = true;
+            } else if (isPressRelease) {
+                autofillTriggered = true;
+            }
+        }, true);
+
+        // Handle direct modal form submit (e.g. pressing Enter)
+        document.addEventListener('submit', (e) => {
+            if (bypassClientIntercept) {
+                return;
+            }
+
+            const modal = e.target.closest('.fi-modal');
+            if (!modal) return;
+
+            const modalText = modal.innerText || modal.textContent || '';
+            const isDocAutofill = modalText.includes('Baca Dokumen Otomatis') || modalText.includes('Ekstrak Data Otomatis') || modalText.includes('Mulai Baca Berkas');
+            const isPressRelease = modalText.includes('Auto-Fill Press Release') || modalText.includes('Mulai Ekstrak');
+
+            if (isDocAutofill && !isPressRelease) {
+                const localFile = window.SimkermaClientOcr?.findLocalUploadFile?.(lastAutofillFieldRoot);
+                if (localFile) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.stopImmediatePropagation();
+                    runClientOcrBeforeSubmit(() => {
+                        if (typeof e.target.requestSubmit === 'function') {
+                            e.target.requestSubmit();
+                        } else {
+                            e.target.submit();
+                        }
+                    });
+                    return;
+                }
+                autofillTriggered = true;
+            } else if (isPressRelease) {
+                autofillTriggered = true;
+            }
+        }, true);
+
+        // Intercept Livewire network requests when executing autofill action
         Livewire.hook('request', ({ payload, respond, succeed, fail }) => {
             const rawPayload = JSON.stringify(payload || {});
 
@@ -417,20 +534,18 @@
             const isExecutingAction = rawPayload.includes('callMountedFormComponentAction') || rawPayload.includes('callMountedAction');
             const containsAutofill = rawPayload.includes('autofill') || rawPayload.includes('autofill_press_release');
 
-            // Do NOT trigger when merely opening the modal dialog (mountFormComponentAction)
             if (isOpeningModal && !isExecutingAction && !autofillTriggered) {
                 return;
             }
 
-            // Trigger ONLY when executing the action (after pressing "Mulai Proses" / submitting confirmation)
             if (autofillTriggered || (isExecutingAction && containsAutofill)) {
                 autofillTriggered = false;
-                startAutofillProgress();
+                if (!isAutofillProcessing) {
+                    startAutofillProgress({ manual: false, initialPercent: 5 });
+                }
 
                 if (typeof respond === 'function') {
-                    respond(() => {
-                        // Response received from server
-                    });
+                    respond(() => {});
                 }
                 if (typeof succeed === 'function') {
                     succeed(() => {
@@ -445,11 +560,10 @@
             }
         });
 
-        // Safety safeguard on commit completion
         Livewire.hook('commit', ({ succeed }) => {
             if (typeof succeed === 'function') {
                 succeed(() => {
-                    if (isAutofillProcessing) {
+                    if (isAutofillProcessing && !isClientRunning) {
                         finishAutofillProgress(true);
                     }
                 });

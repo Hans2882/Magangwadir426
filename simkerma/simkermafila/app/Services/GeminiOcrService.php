@@ -522,6 +522,50 @@ class GeminiOcrService
         }
     }
 
+    public static function buildClientOcrCacheKey(int|string $userId, string $filename): string
+    {
+        $normalized = mb_strtolower(trim($filename));
+
+        return 'client_ocr:user:' . $userId . ':' . md5($normalized);
+    }
+
+    public static function consumeClientOcrResult(
+        int|string $userId,
+        string $filename,
+        TesseractOcrService $tesseractService
+    ): ?array {
+        $cached = \Illuminate\Support\Facades\Cache::pull(self::buildClientOcrCacheKey($userId, $filename));
+        if (! is_array($cached)) {
+            return null;
+        }
+
+        $text = trim((string) ($cached['text'] ?? ''));
+        $source = (string) ($cached['source'] ?? 'tesseract_js_client');
+        $quality = $tesseractService->evaluateQuality($text);
+
+        $firstPageImage = null;
+        $rawImage = $cached['first_page_image'] ?? null;
+        if (is_array($rawImage) && ! empty($rawImage['data_base64'])) {
+            $decoded = base64_decode((string) $rawImage['data_base64'], true);
+            if ($decoded !== false && $decoded !== '') {
+                $firstPageImage = [
+                    'mime_type' => (string) ($rawImage['mime_type'] ?? 'image/jpeg'),
+                    'data' => $decoded,
+                ];
+            }
+        }
+
+        return [
+            'success' => $text !== '',
+            'text' => $text,
+            'is_struggling' => $quality['is_struggling'],
+            'reason' => $quality['reason'],
+            'source' => $source,
+            'first_page_image' => $firstPageImage,
+            'from_client' => true,
+        ];
+    }
+
     /**
      * Returns a Filament Form Action for Auto-Fill via AI with Hybrid Pipeline.
      */
@@ -569,9 +613,18 @@ class GeminiOcrService
                     $filenameForHint = basename($file);
                 }
                 
-                // 1. TAHAP 1: Coba Ekstraksi Teks Lokal Terlebih Dahulu (Tesseract / pdftotext)
+                // 1. TAHAP 1: Prioritaskan hasil OCR Client-Side (PDF.js / Tesseract.js), fallback opsional ke server
                 $tesseractService = new \App\Services\TesseractOcrService();
-                $localResult = $tesseractService->process($content, $filenameForHint);
+                $userId = \Illuminate\Support\Facades\Auth::id();
+                $localResult = ($userId !== null && $filenameForHint !== '')
+                    ? self::consumeClientOcrResult($userId, $filenameForHint, $tesseractService)
+                    : null;
+
+                if ($localResult !== null) {
+                    Log::info("Hybrid OCR: Menggunakan hasil OCR client-side [{$localResult['source']}], is_struggling=" . ($localResult['is_struggling'] ? 'true' : 'false'));
+                } else {
+                    $localResult = $tesseractService->process($content, $filenameForHint);
+                }
 
                 $result = null;
                 $methodUsed = '';
