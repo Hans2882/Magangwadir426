@@ -10,11 +10,20 @@ class ViewMitra extends ViewRecord
     protected static string $resource = MitraResource::class;
 
 
+    protected function canModifyRecord(): bool
+    {
+        $user = \Illuminate\Support\Facades\Auth::user();
+
+        return ! ($user?->isDosen() || $user?->isMahasiswa());
+    }
+
     protected function getHeaderActions(): array
     {
         return [
-            \Filament\Actions\EditAction::make(),
+            \Filament\Actions\EditAction::make()
+                ->visible(fn (): bool => $this->canModifyRecord()),
             \Filament\Actions\DeleteAction::make()
+                ->visible(fn (): bool => $this->canModifyRecord())
                 ->before(function (\Filament\Actions\DeleteAction $action, \App\Models\Mitra $record) {
                     $details = $record->getRelatedDataSummary();
                     if (!empty($details)) {

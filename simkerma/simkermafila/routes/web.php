@@ -107,6 +107,47 @@ Route::get('/calendar/kerjasama', KerjasamaCalendarController::class)
     ->middleware('auth')
     ->name('calendar.kerjasama');
 
+Route::post('/autofill/client-ocr', function (\Illuminate\Http\Request $request) {
+    $validated = $request->validate([
+        'filename' => ['required', 'string', 'max:255'],
+        'text' => ['nullable', 'string', 'max:200000'],
+        'source' => ['required', 'string', 'in:pdfjs_digital,tesseract_js_scanned_pdf,tesseract_js_direct_image'],
+        'first_page_image_base64' => ['nullable', 'string', 'max:3500000'],
+        'first_page_mime_type' => ['nullable', 'string', 'in:image/jpeg,image/png,image/webp'],
+    ]);
+
+    $rawImageBase64 = $validated['first_page_image_base64'] ?? null;
+    $imageBytes = null;
+    $imageMime = $validated['first_page_mime_type'] ?? 'image/jpeg';
+
+    if (is_string($rawImageBase64) && $rawImageBase64 !== '') {
+        if (str_starts_with($rawImageBase64, 'data:')) {
+            $rawImageBase64 = preg_replace('/^data:image\/[a-zA-Z0-9+.-]+;base64,/', '', $rawImageBase64) ?? $rawImageBase64;
+        }
+        $decoded = base64_decode($rawImageBase64, true);
+        if ($decoded === false || $decoded === '') {
+            return response()->json(['ok' => false, 'message' => 'Data gambar halaman 1 tidak valid.'], 422);
+        }
+        $imageBytes = $decoded;
+    }
+
+    $cacheKey = \App\Services\GeminiOcrService::buildClientOcrCacheKey(
+        $request->user()->id,
+        $validated['filename']
+    );
+
+    \Illuminate\Support\Facades\Cache::put($cacheKey, [
+        'text' => (string) ($validated['text'] ?? ''),
+        'source' => $validated['source'],
+        'first_page_image' => $imageBytes !== null ? [
+            'mime_type' => $imageMime,
+            'data_base64' => base64_encode($imageBytes),
+        ] : null,
+    ], now()->addSeconds(180));
+
+    return response()->json(['ok' => true]);
+})->middleware('auth')->name('autofill.client-ocr');
+
 Route::get('/api/mitra-docs', function () {
     return view('api.mitra');
 })->name('api.mitra.docs');
