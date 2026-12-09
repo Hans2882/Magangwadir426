@@ -5,8 +5,11 @@ namespace App\Livewire\Landing;
 use Livewire\Component;
 use App\Models\Kerjasama;
 use App\Models\KuisionerKepuasan;
+use App\Models\MasterJurusan;
+use App\Models\MasterMitraIku;
 use App\Models\MasterProgramStudi;
 use App\Models\Mitra;
+use App\Models\Negara;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Validate;
 use Livewire\WithPagination;
@@ -18,6 +21,13 @@ class LandingPage extends Component
 
     public string $activeTab = 'caseStudies';
     public string $search = '';
+
+    public string $mitraKategori = '';
+    public string $mitraNegara = '';
+    public string $mitraStatus = 'AKTIF';
+    public string $mitraCakupan = '';
+    public array $mitraJurusans = [];
+    public array $mitraProdis = [];
 
     public ?string $caseStudyYear = '';
     public ?string $caseStudyDateFrom = '';
@@ -79,6 +89,39 @@ class LandingPage extends Component
 
     public function updatedSearch()
     {
+        $this->resetPage();
+    }
+
+    public function updated($property): void
+    {
+        if (in_array($property, [
+            'mitraKategori',
+            'mitraNegara',
+            'mitraStatus',
+            'mitraCakupan',
+            'mitraJurusans',
+            'mitraProdis',
+        ], true)) {
+            $this->resetPage();
+        }
+
+        if ($property === 'mitraJurusans') {
+            $this->mitraProdis = [];
+        }
+
+        if ($property === 'mitraCakupan' && $this->mitraCakupan === 'dalam_negeri') {
+            $this->mitraNegara = '';
+        }
+    }
+
+    public function resetMitraFilters(): void
+    {
+        $this->mitraKategori = '';
+        $this->mitraNegara = '';
+        $this->mitraStatus = 'AKTIF';
+        $this->mitraCakupan = '';
+        $this->mitraJurusans = [];
+        $this->mitraProdis = [];
         $this->resetPage();
     }
 
@@ -391,14 +434,87 @@ class LandingPage extends Component
             ->pluck('nama_prodi', 'id')
             ->toArray();
 
+        $mitraKategoriOptions = MasterMitraIku::orderBy('kategori')
+            ->pluck('kategori', 'id')
+            ->toArray();
+
+        $mitraNegaraOptions = Negara::orderBy('nama_negara')
+            ->pluck('nama_negara', 'id')
+            ->toArray();
+
+        $mitraJurusanOptions = MasterJurusan::orderBy('nama_jurusan')
+            ->pluck('nama_jurusan', 'id')
+            ->toArray();
+
+        $mitraProdiQuery = MasterProgramStudi::query()->orderBy('nama_prodi');
+        if ($this->mitraJurusans !== []) {
+            $mitraProdiQuery->whereIn('jurusan_id', $this->mitraJurusans);
+        }
+        $mitraProdiOptions = $mitraProdiQuery->pluck('nama_prodi', 'id')->toArray();
+
         $mitras = Mitra::with(['negara', 'kategori'])
             ->when($this->search, function ($query) {
                 $query->where('nama_mitra', 'like', '%' . $this->search . '%');
             })
             ->whereHas('kerjasamas', function ($query) {
-                $query->where(function ($q) {
-                    $q->whereNull('tanggal_akhir')
-                      ->orWhereDate('tanggal_akhir', '>=', now());
+                $query->where('jenis_dokumen_id', 1)
+                    ->when($this->mitraStatus === 'AKTIF', function ($statusQuery) {
+                        $statusQuery->where(function ($dates) {
+                            $dates->whereNull('tanggal_akhir')
+                                ->orWhereDate('tanggal_akhir', '>=', now());
+                        });
+                    })
+                    ->when($this->mitraStatus === 'BERAKHIR', function ($statusQuery) {
+                        $statusQuery->whereDate('tanggal_akhir', '<', now());
+                    });
+            })
+            ->when($this->mitraCakupan === 'dalam_negeri', function ($query) {
+                $query->where(function ($countryQuery) {
+                    $countryQuery->whereNull('negara_id')
+                        ->orWhere('negara_id', '<', 1);
+                });
+            })
+            ->when($this->mitraCakupan === 'luar_negeri', fn ($query) => $query->where('negara_id', '>=', 1))
+            ->when($this->mitraKategori !== '', fn ($query) => $query->where('kategori_id', $this->mitraKategori))
+            ->when($this->mitraNegara !== '' && $this->mitraCakupan !== 'dalam_negeri', fn ($query) => $query->where('negara_id', $this->mitraNegara))
+            ->when($this->mitraJurusans !== [] || $this->mitraProdis !== [], function ($query) {
+                $jurusans = $this->mitraJurusans;
+                $prodis = $this->mitraProdis;
+
+                $query->where(function ($departmentQuery) use ($jurusans, $prodis) {
+                    $departmentQuery->whereHas('kerjasamas', function ($kerjasamaQuery) use ($jurusans, $prodis) {
+                        $kerjasamaQuery->whereIn('jenis_dokumen_id', [2, 3, 4, 5, 6])
+                            ->when($this->mitraStatus === 'AKTIF', function ($statusQuery) {
+                                $statusQuery->where(function ($dates) {
+                                    $dates->whereNull('tanggal_akhir')
+                                        ->orWhereDate('tanggal_akhir', '>=', now());
+                                });
+                            })
+                            ->when($this->mitraStatus === 'BERAKHIR', fn ($statusQuery) => $statusQuery->whereDate('tanggal_akhir', '<', now()))
+                            ->where(function ($scopeQuery) use ($jurusans, $prodis) {
+                                if ($jurusans !== []) {
+                                    $scopeQuery->whereHas('jurusans', fn ($relationQuery) => $relationQuery->whereIn('master_jurusans.id', $jurusans))
+                                        ->orWhereHas('prodis', fn ($relationQuery) => $relationQuery->whereIn('master_program_studi.jurusan_id', $jurusans));
+                                }
+
+                                if ($prodis !== []) {
+                                    if ($jurusans !== []) {
+                                        $scopeQuery->orWhereHas('prodis', fn ($relationQuery) => $relationQuery->whereIn('master_program_studi.id', $prodis));
+                                    } else {
+                                        $scopeQuery->whereHas('prodis', fn ($relationQuery) => $relationQuery->whereIn('master_program_studi.id', $prodis));
+                                    }
+                                }
+                            });
+                    })->orWhereHas('kerjasamas', function ($institutionQuery) {
+                        $institutionQuery->whereIn('jenis_dokumen_id', [1, 7])
+                            ->when($this->mitraStatus === 'AKTIF', function ($statusQuery) {
+                                $statusQuery->where(function ($dates) {
+                                    $dates->whereNull('tanggal_akhir')
+                                        ->orWhereDate('tanggal_akhir', '>=', now());
+                                });
+                            })
+                            ->when($this->mitraStatus === 'BERAKHIR', fn ($statusQuery) => $statusQuery->whereDate('tanggal_akhir', '<', now()));
+                    });
                 });
             })
             ->orderBy('nama_mitra')
@@ -412,6 +528,10 @@ class LandingPage extends Component
             'pressReleaseCount' => $pressReleaseCount,
             'pressReleaseYears' => $pressReleaseYears,
             'programStudiOptions' => $programStudiOptions,
+            'mitraKategoriOptions' => $mitraKategoriOptions,
+            'mitraNegaraOptions' => $mitraNegaraOptions,
+            'mitraJurusanOptions' => $mitraJurusanOptions,
+            'mitraProdiOptions' => $mitraProdiOptions,
             'mitras' => $mitras,
         ]);
     }

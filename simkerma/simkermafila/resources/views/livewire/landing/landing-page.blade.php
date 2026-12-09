@@ -70,9 +70,9 @@
                         </span>
                         <span class="date">{{ $study->tanggal_awal ? $study->tanggal_awal->format('d F Y') : '-' }}</span>
                     </div>
-                    
+
                     <h3 class="title">{{ $study->judul }}</h3>
-                    
+
                     <div class="mitra-info">
                         <i data-lucide="briefcase" class="icon-md text-muted"></i>
                         <div>
@@ -153,9 +153,9 @@
                         </span>
                         <span class="date">{{ $press->tanggal_awal ? $press->tanggal_awal->format('d F Y') : '-' }}</span>
                     </div>
-                    
+
                     <h3 class="title">{{ $press->judul }}</h3>
-                    
+
                     <div class="mitra-info">
                         <i data-lucide="newspaper" class="icon-md text-muted"></i>
                         <div>
@@ -196,14 +196,44 @@
     @elseif($activeTab === 'mitra')
         @php
             $isAdmin = auth()->check() && !auth()->user()->isMahasiswa();
-            // Admin selalu lihat kolom kontak; pengunjung hanya jika semua kontak sedang ditampilkan.
             $showContactColumns = $isAdmin || $allContactsVisible;
             $totalColumns = $showContactColumns ? 7 : 4;
+
+            $activeMitraFilterCount = (int) ($mitraStatus !== 'AKTIF')
+                + (int) ($mitraCakupan !== '')
+                + (int) ($mitraKategori !== '')
+                + (int) ($mitraNegara !== '')
+                + (int) ($mitraJurusans !== [])
+                + (int) ($mitraProdis !== []);
+
+            $activeChips = [];
+            if ($mitraStatus !== 'AKTIF') {
+                $activeChips[] = ['key' => 'status', 'label' => 'Status: ' . $mitraStatus, 'setProp' => 'mitraStatus', 'setVal' => "'AKTIF'"];
+            }
+            if ($mitraCakupan !== '') {
+                $label = $mitraCakupan === 'dalam_negeri' ? 'Dalam Negeri' : 'Luar Negeri';
+                $activeChips[] = ['key' => 'cakupan', 'label' => 'Cakupan: ' . $label, 'setProp' => 'mitraCakupan', 'setVal' => "''"];
+            }
+            if ($mitraKategori !== '') {
+                $label = $mitraKategoriOptions[$mitraKategori] ?? $mitraKategori;
+                $activeChips[] = ['key' => 'kategori', 'label' => 'Kategori: ' . $label, 'setProp' => 'mitraKategori', 'setVal' => "''"];
+            }
+            if ($mitraNegara !== '') {
+                $label = $mitraNegaraOptions[$mitraNegara] ?? $mitraNegara;
+                $activeChips[] = ['key' => 'negara', 'label' => 'Negara: ' . $label, 'setProp' => 'mitraNegara', 'setVal' => "''"];
+            }
+            if ($mitraJurusans !== []) {
+                $names = array_map(fn($id) => $mitraJurusanOptions[$id] ?? $id, $mitraJurusans);
+                $activeChips[] = ['key' => 'jurusan', 'label' => 'Jurusan: ' . implode(', ', $names), 'setProp' => 'mitraJurusans', 'setVal' => "[]"];
+            }
+            if ($mitraProdis !== []) {
+                $names = array_map(fn($id) => $mitraProdiOptions[$id] ?? $id, $mitraProdis);
+                $activeChips[] = ['key' => 'prodi', 'label' => 'Prodi: ' . implode(', ', $names), 'setProp' => 'mitraProdis', 'setVal' => "[]"];
+            }
+
+            $hasAdvanced = count($mitraJurusans) > 0 || count($mitraProdis) > 0;
         @endphp
 
-        {{-- ========================================================= --}}
-        {{-- PANEL ADMIN: Master checkbox visibilitas kontak           --}}
-        {{-- ========================================================= --}}
         @if ($isAdmin)
             <div class="admin-contact-toolbar">
                 <div class="admin-toolbar-info">
@@ -238,11 +268,143 @@
         <div class="table-container" wire:key="tab-mitra">
             <div class="table-toolbar">
                 <div class="search-box">
-                    <i data-lucide="search" class="search-icon"></i>
-                    <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari nama mitra..." class="search-input">
-                </div>
+    <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari nama mitra..." class="search-input">
+</div>
             </div>
-            
+
+            <div class="mitra-filter-panel" x-data="{ advanced: {{ $hasAdvanced ? 'true' : 'false' }} }">
+                <div class="mitra-filter-toolbar">
+                    <div class="mitra-filter-heading">
+                        <div class="mitra-filter-icon-wrap">
+                            <i data-lucide="filter" class="mitra-filter-icon"></i>
+                        </div>
+                        <div>
+                            <h4 class="mitra-filter-title">Filter Mitra</h4>
+                            <p class="mitra-filter-subtitle">Persempit daftar mitra sesuai kriteria</p>
+                        </div>
+                        @if($activeMitraFilterCount > 0)
+                            <span class="mitra-active-badge">{{ $activeMitraFilterCount }} filter aktif</span>
+                        @endif
+                    </div>
+                    <div class="mitra-filter-toolbar-actions">
+                        @if($activeMitraFilterCount > 0)
+                            <button type="button" wire:click="resetMitraFilters" class="btn-filter-reset">
+                                <i data-lucide="rotate-ccw" class="cs-icon"></i>
+                                <span>Reset Semua</span>
+                            </button>
+                        @endif
+                        <button type="button" @click="advanced = !advanced" class="btn-filter-advanced" :class="advanced ? 'is-open' : ''">
+                            <i data-lucide="sliders-horizontal" class="cs-icon"></i>
+                            <span x-text="advanced ? 'Tutup Filter Lanjutan' : 'Filter Lanjutan'">Filter Lanjutan</span>
+                            <i data-lucide="chevron-down" class="cs-icon chevron-icon" :class="advanced ? 'rotate' : ''"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mitra-filter-grid">
+                    <div class="mitra-filter-field">
+                        <label class="mitra-filter-label" for="mitraStatusSelect">
+                            <i data-lucide="activity" class="cs-icon"></i>
+                            <span>Status</span>
+                        </label>
+                        <select id="mitraStatusSelect" wire:model.live="mitraStatus">
+                            <option value="AKTIF">Aktif</option>
+                            <option value="BERAKHIR">Berakhir</option>
+                        </select>
+                    </div>
+
+                    <div class="mitra-filter-field">
+                        <label class="mitra-filter-label" for="mitraCakupanSelect">
+                            <i data-lucide="map" class="cs-icon"></i>
+                            <span>Cakupan</span>
+                        </label>
+                        <select id="mitraCakupanSelect" wire:model.live="mitraCakupan">
+                            <option value="">Dalam &amp; Luar Negeri</option>
+                            <option value="dalam_negeri">Dalam Negeri</option>
+                            <option value="luar_negeri">Luar Negeri</option>
+                        </select>
+                    </div>
+
+                    <div class="mitra-filter-field">
+                        <label class="mitra-filter-label" for="mitraKategoriSelect">
+                            <i data-lucide="building-2" class="cs-icon"></i>
+                            <span>Kategori</span>
+                        </label>
+                        <select id="mitraKategoriSelect" wire:model.live="mitraKategori">
+                            <option value="">Semua Kategori</option>
+                            @foreach($mitraKategoriOptions as $id => $kategori)
+                                <option value="{{ $id }}">{{ $kategori }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    @if($mitraCakupan !== 'dalam_negeri')
+                        <div class="mitra-filter-field">
+                            <label class="mitra-filter-label" for="mitraNegaraSelect">
+                                <i data-lucide="globe-2" class="cs-icon"></i>
+                                <span>Negara</span>
+                            </label>
+                            <select id="mitraNegaraSelect" wire:model.live="mitraNegara">
+                                <option value="">Semua Negara</option>
+                                @foreach($mitraNegaraOptions as $id => $negara)
+                                    <option value="{{ $id }}">{{ $negara }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                    @endif
+                </div>
+
+                <div class="mitra-filter-advanced" x-show="advanced" x-transition.opacity.duration.200ms x-cloak>
+                    <div class="mitra-filter-field">
+                        <label class="mitra-filter-label">
+                            <i data-lucide="graduation-cap" class="cs-icon"></i>
+                            <span>Jurusan</span>
+                        </label>
+                        <div class="checkbox-grid">
+                            @forelse($mitraJurusanOptions as $id => $jurusan)
+                                <label class="checkbox-chip">
+                                    <input type="checkbox" wire:model.live="mitraJurusans" value="{{ $id }}">
+                                    <span>{{ $jurusan }}</span>
+                                </label>
+                            @empty
+                                <span class="checkbox-empty">Tidak ada data jurusan.</span>
+                            @endforelse
+                        </div>
+                    </div>
+
+                    <div class="mitra-filter-field">
+                        <label class="mitra-filter-label">
+                            <i data-lucide="book-open" class="cs-icon"></i>
+                            <span>Program Studi</span>
+                        </label>
+                        <div class="checkbox-grid">
+                            @forelse($mitraProdiOptions as $id => $prodi)
+                                <label class="checkbox-chip">
+                                    <input type="checkbox" wire:model.live="mitraProdis" value="{{ $id }}">
+                                    <span>{{ $prodi }}</span>
+                                </label>
+                            @empty
+                                <span class="checkbox-empty">Pilih jurusan terlebih dahulu.</span>
+                            @endforelse
+                        </div>
+                    </div>
+                </div>
+
+                @if($activeMitraFilterCount > 0)
+                    <div class="mitra-filter-chips">
+                        <span class="chips-label">Filter aktif:</span>
+                        @foreach($activeChips as $chip)
+                            <span class="filter-chip">
+                                <span>{{ $chip['label'] }}</span>
+                                <button type="button" wire:click="$set('{{ $chip['setProp'] }}', {{ $chip['setVal'] }})" title="Hapus filter">
+                                    <i data-lucide="x"></i>
+                                </button>
+                            </span>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+
             <table class="glass-table">
                 <thead>
                     <tr>
@@ -285,7 +447,6 @@
 
                         @if($showContactColumns)
                             @if($isAdmin)
-                                {{-- Admin: selalu tampil, nilai asli, muted jika sedang disembunyikan --}}
                                 <td class="{{ !$mitra->tampilkan_telepon ? 'contact-hidden' : '' }}">
                                     {{ $mitra->telepon ?: '—' }}
                                 </td>
@@ -296,7 +457,6 @@
                                     {{ $mitra->alamat ?: '—' }}
                                 </td>
                             @else
-                                {{-- Pengunjung saat kontak ditampilkan --}}
                                 <td>{{ $mitra->telepon ?: '-' }}</td>
                                 <td>{{ $mitra->email ?: '-' }}</td>
                                 <td>{{ $mitra->alamat ?: '-' }}</td>
@@ -308,14 +468,14 @@
                         <td colspan="{{ $totalColumns }}" class="text-center py-8">
                             <div class="empty-state-small">
                                 <i data-lucide="users" class="empty-icon-small"></i>
-                                <p>Belum ada data Mitra.</p>
+                                <p>{{ $search !== '' || $activeMitraFilterCount > 0 ? 'Tidak ada mitra yang sesuai dengan pencarian atau filter.' : 'Belum ada data Mitra.' }}</p>
                             </div>
                         </td>
                     </tr>
                     @endforelse
                 </tbody>
             </table>
-            
+
             @if($mitras->hasPages())
                 <div class="pagination-container">
                     {{ $mitras->links() }}
@@ -650,479 +810,83 @@
     @endif
 
     <style>
-        .header-section {
-            text-align: center;
-            margin-bottom: 2rem;
-        }
-        
-        .header-section h2 {
-            font-size: 2.5rem;
-            font-weight: 700;
-            letter-spacing: -1px;
-            color: var(--text-main);
-            margin-bottom: 0.5rem;
-        }
-        
-        .header-section p {
-            font-size: 1.1rem;
-            color: var(--text-muted);
-            max-width: 600px;
-            margin: 0 auto;
-        }
+        .header-section { text-align: center; margin-bottom: 2rem; }
+        .header-section h2 { font-size: 2.5rem; font-weight: 700; letter-spacing: -1px; color: var(--text-main); margin-bottom: 0.5rem; }
+        .header-section p { font-size: 1.1rem; color: var(--text-muted); max-width: 600px; margin: 0 auto; }
 
-        .tabbed-panel {
-            margin-bottom: 2rem;
-            display: flex;
-            justify-content: center;
-        }
+        .tabbed-panel { margin-bottom: 2rem; display: flex; justify-content: center; }
+        .tab-list { display: inline-flex; gap: 0.5rem; background: rgba(255, 255, 255, 0.65); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(203, 213, 225, 0.7); border-radius: 999px; padding: 0.5rem; }
+        .tab-button { border: none; background: transparent; color: #475569; padding: 0.8rem 1.4rem; border-radius: 999px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; }
+        .tab-button.active { background: var(--primary); color: white; box-shadow: 0 12px 30px rgba(37, 99, 235, 0.18); }
+        .panel-content { display: grid; gap: 1.5rem; }
+        .tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.4rem; margin-left: 0.4rem; border-radius: 999px; background: rgba(148, 163, 184, 0.15); color: inherit; font-size: 0.75rem; font-weight: 700; }
+        .tab-button.active .tab-count { background: rgba(255, 255, 255, 0.2); color: white; }
 
-        .tab-list {
-            display: inline-flex;
-            gap: 0.5rem;
-            background: rgba(255, 255, 255, 0.65);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(203, 213, 225, 0.7);
-            border-radius: 999px;
-            padding: 0.5rem;
-        }
+        .info-card, .survey-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 24px; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08); padding: 2rem; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+        .info-card h3 { margin-bottom: 0.75rem; font-size: 1.5rem; color: var(--text-main); }
+        .info-card p { color: var(--text-muted); line-height: 1.8; }
+        .survey-header { margin-bottom: 1.75rem; }
+        .eyebrow { font-size: 0.8rem; letter-spacing: 0.2em; text-transform: uppercase; color: #2563eb; margin-bottom: 0.75rem; display: inline-block; }
+        .survey-header h3 { font-size: 2rem; margin-bottom: 0.75rem; color: var(--text-main); }
+        .survey-header p { color: var(--text-muted); line-height: 1.8; }
+        .survey-note { font-size: 0.95rem; color: #475569; margin-top: 0.75rem; }
+        .survey-note-small { font-size: 0.9rem; color: #64748b; margin-top: 0.3rem; }
+        .field-note { display: block; color: #475569; font-size: 0.88rem; margin-top: 0.25rem; }
+        .suggestions { margin: 0.5rem 0 0 0; padding: 0.4rem 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
+        .suggestions li button { background: transparent; border: 1px solid rgba(148,163,184,0.25); padding: 0.45rem 0.6rem; border-radius: 10px; cursor: pointer; text-align: left; width: 100%; color: var(--text-main); }
+        .alert-success { background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.25); color: #047857; padding: 1rem 1.2rem; border-radius: 16px; margin-bottom: 1.5rem; font-weight: 600; }
+        .alert-admin { margin-bottom: 1rem; }
 
-        .tab-button {
-            border: none;
-            background: transparent;
-            color: #475569;
-            padding: 0.8rem 1.4rem;
-            border-radius: 999px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-        }
+        .survey-form { display: grid; gap: 1.5rem; max-width: 1040px; margin: 0 auto; padding: 0.5rem 0; }
+        .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+        .field-grid label, .field-block { display: grid; gap: 0.55rem; padding: 1rem 1.1rem; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 18px; background: rgba(255, 255, 255, 0.98); }
+        .field-grid label { min-height: 4.5rem; }
+        .field-block { padding: 1.2rem 1.25rem; }
+        .field-error { display: block; margin-top: 0.25rem; color: #b91c1c; font-size: 0.9rem; }
+        .btn-submit { width: fit-content; background: var(--primary); color: white; border: none; padding: 1rem 1.75rem; border-radius: 16px; font-weight: 700; cursor: pointer; transition: transform 0.2s ease, box-shadow 0.2s ease; align-self: flex-start; margin-top: 0.5rem; }
+        .field-label, label span { font-weight: 600; color: var(--text-main); }
 
-        .tab-button.active {
-            background: var(--primary);
-            color: white;
-            box-shadow: 0 12px 30px rgba(37, 99, 235, 0.18);
-        }
+        input[type="text"], input[type="email"], select, textarea { width: 100%; border: 1px solid rgba(148, 163, 184, 0.4); border-radius: 16px; padding: 1rem 1.1rem; background: rgba(255, 255, 255, 0.9); color: var(--text-main); font-size: 0.95rem; transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+        select { appearance: none; -webkit-appearance: none; -moz-appearance: none; }
+        input[type="text"]:focus, input[type="email"]:focus, select:focus, textarea:focus { outline: none; border-color: rgba(37, 99, 235, 0.7); box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12); }
+        textarea { min-height: 160px; resize: vertical; }
 
-        .panel-content {
-            display: grid;
-            gap: 1.5rem;
-        }
+        .rating-group { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
+        .rating-input { display: none; }
+        .star-label { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; position: relative; width: 2.6rem; height: 2.6rem; font-size: 2rem; color: rgba(148, 163, 184, 0.9); transition: color 0.2s ease, transform 0.2s ease; }
+        .rating-input:checked + .star-label, .rating-input:checked + .star-label ~ .star-label, .star-label:hover, .star-label:hover ~ .star-label { color: #f59e0b; transform: translateY(-2px); }
+        .btn-submit:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(37, 99, 235, 0.18); }
 
-        .tab-count {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 1.5rem;
-            height: 1.5rem;
-            padding: 0 0.4rem;
-            margin-left: 0.4rem;
-            border-radius: 999px;
-            background: rgba(148, 163, 184, 0.15);
-            color: inherit;
-            font-size: 0.75rem;
-            font-weight: 700;
-        }
+        .table-container { width: 100%; overflow-x: auto; background: var(--card-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--card-border); border-radius: 16px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05); padding: 1px; animation: fadeIn 0.4s ease-out; }
+        .table-toolbar { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--card-border); display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: rgba(255, 255, 255, 0.5); border-top-left-radius: 16px; border-top-right-radius: 16px; }
+        .search-box { position: relative; width: 300px; min-width: 0; flex: 1; max-width: 100%; }
+        .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--text-muted); }
+        .search-input { width: 100%; padding: 0.65rem 1rem 0.65rem 2.5rem; border-radius: 99px; border: 1px solid #cbd5e1; background: white; font-size: 0.95rem; color: var(--text-main); outline: none; transition: all 0.2s; }
+        .search-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
 
-        .tab-button.active .tab-count {
-            background: rgba(255, 255, 255, 0.2);
-            color: white;
-        }
-
-        .info-card,
-        .survey-card {
-            background: var(--card-bg);
-            border: 1px solid var(--card-border);
-            border-radius: 24px;
-            box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08);
-            padding: 2rem;
-            backdrop-filter: blur(18px);
-            -webkit-backdrop-filter: blur(18px);
-        }
-
-        .info-card h3 {
-            margin-bottom: 0.75rem;
-            font-size: 1.5rem;
-            color: var(--text-main);
-        }
-
-        .info-card p {
-            color: var(--text-muted);
-            line-height: 1.8;
-        }
-
-        .survey-header {
-            margin-bottom: 1.75rem;
-        }
-
-        .eyebrow {
-            font-size: 0.8rem;
-            letter-spacing: 0.2em;
-            text-transform: uppercase;
-            color: #2563eb;
-            margin-bottom: 0.75rem;
-            display: inline-block;
-        }
-
-        .survey-header h3 {
-            font-size: 2rem;
-            margin-bottom: 0.75rem;
-            color: var(--text-main);
-        }
-
-        .survey-header p {
-            color: var(--text-muted);
-            line-height: 1.8;
-        }
-
-        .survey-note {
-            font-size: 0.95rem;
-            color: #475569;
-            margin-top: 0.75rem;
-        }
-
-        .survey-note-small {
-            font-size: 0.9rem;
-            color: #64748b;
-            margin-top: 0.3rem;
-        }
-
-        .field-note {
-            display: block;
-            color: #475569;
-            font-size: 0.88rem;
-            margin-top: 0.25rem;
-        }
-
-        .field-success {
-            display: block;
-            color: #164e63;
-            font-size: 0.92rem;
-            margin-top: 0.35rem;
-            font-weight: 700;
-        }
-
-        .suggestions {
-            margin: 0.5rem 0 0 0;
-            padding: 0.4rem 0;
-            list-style: none;
-            display: flex;
-            flex-direction: column;
-            gap: 0.25rem;
-        }
-
-        .suggestions li button {
-            background: transparent;
-            border: 1px solid rgba(148,163,184,0.25);
-            padding: 0.45rem 0.6rem;
-            border-radius: 10px;
-            cursor: pointer;
-            text-align: left;
-            width: 100%;
-            color: var(--text-main);
-        }
-
-        .alert-success {
-            background: rgba(16, 185, 129, 0.12);
-            border: 1px solid rgba(16, 185, 129, 0.25);
-            color: #047857;
-            padding: 1rem 1.2rem;
-            border-radius: 16px;
-            margin-bottom: 1.5rem;
-            font-weight: 600;
-        }
-
-        .alert-admin {
-            margin-bottom: 1rem;
-        }
-
-        .survey-form {
-            display: grid;
-            gap: 1.5rem;
-            max-width: 1040px;
-            margin: 0 auto;
-            padding: 0.5rem 0;
-        }
-
-        .field-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 1rem;
-        }
-
-        .field-grid label,
-        .field-block {
-            display: grid;
-            gap: 0.55rem;
-            padding: 1rem 1.1rem;
-            border: 1px solid rgba(148, 163, 184, 0.25);
-            border-radius: 18px;
-            background: rgba(255, 255, 255, 0.98);
-        }
-
-        .field-grid label {
-            min-height: 4.5rem;
-        }
-
-        .field-block {
-            padding: 1.2rem 1.25rem;
-        }
-
-        .field-error {
-            display: block;
-            margin-top: 0.25rem;
-            color: #b91c1c;
-            font-size: 0.9rem;
-        }
-
-        .btn-submit {
-            width: fit-content;
-            background: var(--primary);
-            color: white;
-            border: none;
-            padding: 1rem 1.75rem;
-            border-radius: 16px;
-            font-weight: 700;
-            cursor: pointer;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-            align-self: flex-start;
-            margin-top: 0.5rem;
-        }
-
-        .field-label,
-        label span {
-            font-weight: 600;
-            color: var(--text-main);
-        }
-
-        input[type="text"],
-        input[type="email"],
-        select,
-        textarea {
-            width: 100%;
-            border: 1px solid rgba(148, 163, 184, 0.4);
-            border-radius: 16px;
-            padding: 1rem 1.1rem;
-            background: rgba(255, 255, 255, 0.9);
-            color: var(--text-main);
-            font-size: 0.95rem;
-            transition: border-color 0.2s ease, box-shadow 0.2s ease;
-        }
-
-        select {
-            appearance: none;
-            -webkit-appearance: none;
-            -moz-appearance: none;
-        }
-
-        input[type="text"]:focus,
-        input[type="email"]:focus,
-        select:focus,
-        textarea:focus {
-            outline: none;
-            border-color: rgba(37, 99, 235, 0.7);
-            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
-        }
-
-        textarea {
-            min-height: 160px;
-            resize: vertical;
-        }
-
-        .rating-group {
-            display: flex;
-            flex-direction: row-reverse;
-            justify-content: flex-start;
-            gap: 0.5rem;
-            align-items: center;
-            margin-top: 0.5rem;
-        }
-
-        .rating-input {
-            display: none;
-        }
-
-        .star-label {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            position: relative;
-            width: 2.6rem;
-            height: 2.6rem;
-            font-size: 2rem;
-            color: rgba(148, 163, 184, 0.9);
-            transition: color 0.2s ease, transform 0.2s ease;
-        }
-
-        .rating-input:checked + .star-label,
-        .rating-input:checked + .star-label ~ .star-label,
-        .star-label:hover,
-        .star-label:hover ~ .star-label {
-            color: #f59e0b;
-            transform: translateY(-2px);
-        }
-
-        .btn-submit:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 14px 30px rgba(37, 99, 235, 0.18);
-        }
-
-        /* Table UI */
-        .table-container {
-            width: 100%;
-            overflow-x: auto;
-            background: var(--card-bg);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--card-border);
-            border-radius: 16px;
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
-            padding: 1px;
-            animation: fadeIn 0.4s ease-out;
-        }
-
-        .table-toolbar {
-            padding: 1.25rem 1.5rem;
-            border-bottom: 1px solid var(--card-border);
-            display: flex;
-            justify-content: flex-end;
-            background: rgba(255, 255, 255, 0.5);
-            border-top-left-radius: 16px;
-            border-top-right-radius: 16px;
-        }
-
-        .search-box {
-            position: relative;
-            width: 300px;
-            max-width: 100%;
-        }
-
-        .search-icon {
-            position: absolute;
-            left: 12px;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 18px;
-            height: 18px;
-            color: var(--text-muted);
-        }
-
-        .search-input {
-            width: 100%;
-            padding: 0.65rem 1rem 0.65rem 2.5rem;
-            border-radius: 99px;
-            border: 1px solid #cbd5e1;
-            background: white;
-            font-size: 0.95rem;
-            color: var(--text-main);
-            outline: none;
-            transition: all 0.2s;
-        }
-
-        .search-input:focus {
-            border-color: var(--primary);
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-        }
-
-        .glass-table {
-            width: 100%;
-            border-collapse: collapse;
-            text-align: left;
-        }
-
-        .glass-table th {
-            background: rgba(248, 250, 252, 0.8);
-            padding: 1.25rem 1.5rem;
-            font-weight: 600;
-            color: var(--text-main);
-            font-size: 0.9rem;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            border-bottom: 1px solid var(--card-border);
-        }
-
+        .glass-table { width: 100%; border-collapse: collapse; text-align: left; }
+        .glass-table th { background: rgba(248, 250, 252, 0.8); padding: 1.25rem 1.5rem; font-weight: 600; color: var(--text-main); font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--card-border); }
         .glass-table th:first-child { border-top-left-radius: 16px; }
         .glass-table th:last-child { border-top-right-radius: 16px; }
-
-        .glass-table td {
-            padding: 1.25rem 1.5rem;
-            border-bottom: 1px solid rgba(226, 232, 240, 0.5);
-            color: var(--text-muted);
-            font-size: 0.95rem;
-            vertical-align: middle;
-        }
-
-        .glass-table tbody tr:last-child td {
-            border-bottom: none;
-        }
-
-        .glass-table tbody tr:hover td {
-            background: rgba(255, 255, 255, 0.5);
-        }
-
-        /* ===== Admin view: nilai yang sedang disembunyikan ===== */
-        .glass-table td.contact-hidden {
-            color: var(--text-muted);
-            opacity: 0.5;
-            text-decoration: line-through;
-            font-style: italic;
-        }
-
-        .mitra-name-cell {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            color: var(--text-main);
-        }
-
-        .country-cell {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        .badge-kategori {
-            background: rgba(59, 130, 246, 0.1);
-            color: #2563eb;
-            border: 1px solid rgba(59, 130, 246, 0.2);
-        }
-
-        .empty-state-small {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            color: var(--text-muted);
-            gap: 8px;
-        }
-
-        .empty-icon-small {
-            width: 32px;
-            height: 32px;
-            color: #cbd5e1;
-        }
-        
+        .glass-table td { padding: 1.25rem 1.5rem; border-bottom: 1px solid rgba(226, 232, 240, 0.5); color: var(--text-muted); font-size: 0.95rem; vertical-align: middle; }
+        .glass-table tbody tr:last-child td { border-bottom: none; }
+        .glass-table tbody tr:hover td { background: rgba(255, 255, 255, 0.5); }
+        .glass-table td.contact-hidden { color: var(--text-muted); opacity: 0.5; text-decoration: line-through; font-style: italic; }
+        .mitra-name-cell { display: flex; align-items: center; gap: 12px; color: var(--text-main); }
+        .country-cell { display: flex; align-items: center; gap: 6px; }
+        .badge-kategori { background: rgba(59, 130, 246, 0.1); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.2); }
+        .empty-state-small { display: flex; flex-direction: column; align-items: center; color: var(--text-muted); gap: 8px; }
+        .empty-icon-small { width: 32px; height: 32px; color: #cbd5e1; }
         .font-semibold { font-weight: 600; }
         .text-center { text-align: center; }
         .py-8 { padding-top: 2rem; padding-bottom: 2rem; }
-        
-        .pagination-container {
-            padding: 1rem 1.5rem;
-            border-top: 1px solid var(--card-border);
-            background: rgba(255, 255, 255, 0.3);
-        }
-        
-        .pagination-container nav svg {
-            width: 1.25rem;
-            height: 1.25rem;
-        }
-        
+        .pagination-container { padding: 1rem 1.5rem; border-top: 1px solid var(--card-border); background: rgba(255, 255, 255, 0.3); }
+        .pagination-container nav svg { width: 1.25rem; height: 1.25rem; }
         .pagination-container .flex { display: flex; }
         .pagination-container .items-center { align-items: center; }
         .pagination-container .justify-between { justify-content: space-between; }
         .pagination-container .hidden { display: none; }
         .pagination-container .text-sm { font-size: 0.875rem; }
-        
         @media (min-width: 640px) {
             .pagination-container .sm\:hidden { display: none; }
             .pagination-container .sm\:flex { display: flex; }
@@ -1131,469 +895,159 @@
             .pagination-container .sm\:justify-between { justify-content: space-between; }
         }
 
-        /* ================================================================ */
-        /* ADMIN CONTACT TOOLBAR (khusus admin, tampil di tab Mitra)        */
-        /* ================================================================ */
-        .admin-contact-toolbar {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 1rem;
-            flex-wrap: wrap;
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(59, 130, 246, 0.08) 100%);
-            border: 1px solid rgba(99, 102, 241, 0.25);
-            border-radius: 16px;
-            padding: 1rem 1.25rem;
-            margin-bottom: 1.25rem;
-            box-shadow: 0 8px 20px -8px rgba(79, 70, 229, 0.18);
-        }
-
-        .admin-toolbar-info {
-            display: flex;
-            align-items: center;
-            gap: 0.85rem;
-            flex: 1;
-            min-width: 240px;
-        }
-
-        .admin-shield-icon {
-            width: 26px;
-            height: 26px;
-            color: #4f46e5;
-            flex-shrink: 0;
-        }
-
-        .admin-toolbar-title {
-            font-weight: 700;
-            font-size: 0.95rem;
-            color: var(--text-main);
-            letter-spacing: -0.2px;
-        }
-
-        .admin-toolbar-subtitle {
-            font-size: 0.8rem;
-            color: var(--text-muted);
-            margin-top: 2px;
-            line-height: 1.4;
-        }
-
-        .admin-toolbar-actions {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            flex-wrap: wrap;
-        }
-
-        .admin-master-checkbox {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.6rem;
-            padding: 0.55rem 0.9rem;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.75);
-            border: 1px solid rgba(99, 102, 241, 0.3);
-            cursor: pointer;
-            user-select: none;
-            transition: background 0.15s ease, border-color 0.15s ease;
-        }
-
-        .admin-master-checkbox:hover {
-            background: rgba(255, 255, 255, 0.95);
-            border-color: rgba(99, 102, 241, 0.55);
-        }
-
-        .admin-master-checkbox input[type="checkbox"] {
-            width: 18px;
-            height: 18px;
-            accent-color: #4f46e5;
-            cursor: pointer;
-            margin: 0;
-        }
-
-        .admin-master-label {
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: var(--text-main);
-            white-space: nowrap;
-        }
-
+        .admin-contact-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; background: linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(59, 130, 246, 0.08) 100%); border: 1px solid rgba(99, 102, 241, 0.25); border-radius: 16px; padding: 1rem 1.25rem; margin-bottom: 1.25rem; box-shadow: 0 8px 20px -8px rgba(79, 70, 229, 0.18); }
+        .admin-toolbar-info { display: flex; align-items: center; gap: 0.85rem; flex: 1; min-width: 240px; }
+        .admin-shield-icon { width: 26px; height: 26px; color: #4f46e5; flex-shrink: 0; }
+        .admin-toolbar-title { font-weight: 700; font-size: 0.95rem; color: var(--text-main); letter-spacing: -0.2px; }
+        .admin-toolbar-subtitle { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; line-height: 1.4; }
+        .admin-toolbar-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+        .admin-master-checkbox { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.9rem; border-radius: 10px; background: rgba(255, 255, 255, 0.75); border: 1px solid rgba(99, 102, 241, 0.3); cursor: pointer; user-select: none; transition: background 0.15s ease, border-color 0.15s ease; }
+        .admin-master-checkbox:hover { background: rgba(255, 255, 255, 0.95); border-color: rgba(99, 102, 241, 0.55); }
+        .admin-master-checkbox input[type="checkbox"] { width: 18px; height: 18px; accent-color: #4f46e5; cursor: pointer; margin: 0; }
+        .admin-master-label { font-size: 0.85rem; font-weight: 600; color: var(--text-main); white-space: nowrap; }
         @media (max-width: 640px) {
-            .admin-contact-toolbar {
-                flex-direction: column;
-                align-items: stretch;
-            }
-            .admin-toolbar-actions {
-                flex-direction: column;
-                align-items: stretch;
-            }
+            .admin-contact-toolbar { flex-direction: column; align-items: stretch; }
+            .admin-toolbar-actions { flex-direction: column; align-items: stretch; }
         }
 
-        /* Case Study Filter Bar */
-        .cs-filter-bar {
-            background: var(--card-bg);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--card-border);
-            border-radius: 16px;
-            padding: 1rem 1.5rem;
-            margin-bottom: 2rem;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 1.25rem;
-            flex-wrap: wrap;
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
-        }
-
-        .cs-filter-fields {
-            display: flex;
-            align-items: center;
-            gap: 1.25rem;
-            flex-wrap: wrap;
-            flex: 1;
-        }
-
-        .cs-filter-group {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-        }
-
-        .cs-filter-label {
-            display: flex;
-            align-items: center;
-            gap: 0.35rem;
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: var(--text-muted);
-            white-space: nowrap;
-        }
-
-        .cs-icon {
-            width: 16px;
-            height: 16px;
-            color: var(--primary);
-        }
-
-        .cs-filter-select,
-        .cs-filter-date {
-            padding: 0.5rem 0.85rem !important;
-            border-radius: 10px !important;
-            border: 1px solid #cbd5e1 !important;
-            background: white !important;
-            font-size: 0.9rem !important;
-            color: var(--text-main) !important;
-            outline: none !important;
-            transition: all 0.2s ease !important;
-            min-height: unset !important;
-            height: 38px;
-        }
-
-        .cs-filter-select:focus,
-        .cs-filter-date:focus {
-            border-color: var(--primary) !important;
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important;
-        }
-
-        .cs-btn-reset {
-            display: inline-flex;
-            align-items: center;
-            gap: 0.4rem;
-            padding: 0.5rem 1rem;
-            border-radius: 10px;
-            border: 1px solid rgba(239, 68, 68, 0.3);
-            background: rgba(239, 68, 68, 0.08);
-            color: #dc2626;
-            font-size: 0.85rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s ease;
-            white-space: nowrap;
-        }
-
-        .cs-btn-reset:hover {
-            background: rgba(239, 68, 68, 0.16);
-            border-color: rgba(239, 68, 68, 0.5);
-            transform: translateY(-1px);
-        }
-
-        .cs-btn-reset .cs-icon {
-            color: #dc2626;
-        }
-
+        .cs-filter-bar { background: var(--card-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--card-border); border-radius: 16px; padding: 1rem 1.5rem; margin-bottom: 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; flex-wrap: wrap; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05); }
+        .cs-filter-fields { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; flex: 1; }
+        .cs-filter-group { display: flex; align-items: center; gap: 0.5rem; }
+        .cs-filter-label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
+        .cs-icon { width: 16px; height: 16px; color: var(--primary); }
+        .cs-filter-select, .cs-filter-date { padding: 0.5rem 0.85rem !important; border-radius: 10px !important; border: 1px solid #cbd5e1 !important; background: white !important; font-size: 0.9rem !important; color: var(--text-main) !important; outline: none !important; transition: all 0.2s ease !important; min-height: unset !important; height: 38px; }
+        .cs-filter-select:focus, .cs-filter-date:focus { border-color: var(--primary) !important; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important; }
+        .cs-filter-multiple { height: auto; min-width: 180px; }
+        .cs-filter-multiple-group { align-items: flex-start; }
+        .cs-btn-reset { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 1rem; border-radius: 10px; border: 1px solid rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.08); color: #dc2626; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: all 0.2s ease; white-space: nowrap; }
+        .cs-btn-reset:hover { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.5); transform: translateY(-1px); }
+        .cs-btn-reset .cs-icon { color: #dc2626; }
         @media (max-width: 768px) {
-            .cs-filter-bar {
-                flex-direction: column;
-                align-items: stretch;
-            }
-            .cs-filter-fields {
-                flex-direction: column;
-                align-items: stretch;
-            }
-            .cs-filter-group {
-                flex-direction: column;
-                align-items: flex-start;
-                width: 100%;
-            }
-            .cs-filter-select,
-            .cs-filter-date {
-                width: 100% !important;
-            }
-            .cs-btn-reset {
-                justify-content: center;
-            }
+            .table-toolbar { padding: 1rem; }
+            .cs-filter-bar { flex-direction: column; align-items: stretch; }
+            .cs-filter-fields { flex-direction: column; align-items: stretch; }
+            .cs-filter-group { flex-direction: column; align-items: flex-start; width: 100%; }
+            .cs-filter-select, .cs-filter-date { width: 100% !important; }
+            .cs-btn-reset { justify-content: center; }
         }
 
-        .grid-container {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-            gap: 2rem;
-        }
-        
-        .glass-card {
-            background: var(--card-bg);
-            backdrop-filter: blur(16px);
-            -webkit-backdrop-filter: blur(16px);
-            border: 1px solid var(--card-border);
-            border-radius: 16px;
-            padding: 1.5rem;
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            display: flex;
-            flex-direction: column;
-            height: 100%;
-        }
-        
-        .glass-card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 20px 30px -10px rgba(0, 0, 0, 0.1);
-            border-color: rgba(255, 255, 255, 0.8);
-        }
-        
-        .card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 1rem;
-        }
-        
-        .badge {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 4px 10px;
-            border-radius: 9999px;
-            font-size: 0.75rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-        
-        .badge-dn {
-            background: rgba(16, 185, 129, 0.1);
-            color: #059669;
-            border: 1px solid rgba(16, 185, 129, 0.2);
-        }
-        
-        .badge-ln {
-            background: rgba(245, 158, 11, 0.1);
-            color: #d97706;
-            border: 1px solid rgba(245, 158, 11, 0.2);
-        }
-        
-        .date {
-            font-size: 0.875rem;
-            color: var(--text-muted);
-            font-weight: 500;
-        }
-        
-        .title {
-            font-size: 1.25rem;
-            font-weight: 700;
-            line-height: 1.4;
-            margin-bottom: 1.5rem;
-            color: var(--text-main);
-            flex: 1;
-        }
-        
-        .mitra-info {
-            display: flex;
-            align-items: flex-start;
-            gap: 12px;
-            padding: 1rem;
-            background: rgba(248, 250, 252, 0.5);
-            border-radius: 12px;
-            margin-bottom: 1.5rem;
-        }
-        
-        .mitra-name {
-            font-weight: 600;
-            color: var(--text-main);
-            font-size: 0.95rem;
-            margin-bottom: 2px;
-        }
-        
-        .mitra-country {
-            font-size: 0.8rem;
-            color: var(--text-muted);
-        }
-        
-        .card-footer {
-            margin-top: auto;
-        }
-        
-        .btn-primary {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            width: 100%;
-            background: var(--primary);
-            color: white;
-            text-decoration: none;
-            padding: 0.75rem;
-            border-radius: 10px;
-            font-weight: 600;
-            font-size: 0.95rem;
-            transition: background 0.2s;
-        }
-        
-        .btn-primary:hover {
-            background: var(--primary-hover);
-        }
-        
-        .empty-state {
-            grid-column: 1 / -1;
-            text-align: center;
-            padding: 4rem 2rem;
-            background: var(--card-bg);
-            border-radius: 16px;
-            border: 1px dashed #cbd5e1;
-        }
-        
-        .empty-icon {
-            width: 48px;
-            height: 48px;
-            color: #94a3b8;
-            margin: 0 auto 1rem;
+        /* ================================================================ */
+        /* MITRA FILTER PANEL (REDESIGN)                                    */
+        /* ================================================================ */
+        .mitra-filter-panel { margin: 1.25rem 1.5rem; padding: 1.35rem 1.4rem; background: linear-gradient(180deg, rgba(248, 250, 252, 0.9) 0%, rgba(241, 245, 249, 0.7) 100%); border: 1px solid rgba(203, 213, 225, 0.7); border-radius: 18px; box-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.06); }
+        .mitra-filter-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-bottom: 1rem; border-bottom: 1px dashed rgba(203, 213, 225, 0.7); margin-bottom: 1.15rem; }
+        .mitra-filter-heading { display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap; }
+        .mitra-filter-icon-wrap { width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, rgba(37, 99, 235, 0.12) 0%, rgba(59, 130, 246, 0.04) 100%); display: inline-flex; align-items: center; justify-content: center; color: var(--primary); flex-shrink: 0; }
+        .mitra-filter-icon { width: 20px; height: 20px; }
+        .mitra-filter-title { font-size: 1rem; font-weight: 700; color: var(--text-main); margin: 0; line-height: 1.3; }
+        .mitra-filter-subtitle { font-size: 0.8rem; color: var(--text-muted); margin: 0.15rem 0 0; line-height: 1.4; }
+        .mitra-active-badge { display: inline-flex; align-items: center; padding: 0.25rem 0.65rem; background: rgba(37, 99, 235, 0.12); color: var(--primary); border-radius: 999px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.3px; white-space: nowrap; }
+        .mitra-filter-toolbar-actions { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+        .btn-filter-reset, .btn-filter-advanced { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.9rem; border-radius: 10px; font-size: 0.82rem; font-weight: 600; cursor: pointer; border: 1px solid transparent; transition: all 0.18s ease; white-space: nowrap; font-family: inherit; }
+        .btn-filter-reset { background: rgba(239, 68, 68, 0.08); color: #dc2626; border-color: rgba(239, 68, 68, 0.25); }
+        .btn-filter-reset:hover { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); }
+        .btn-filter-reset .cs-icon { color: #dc2626; }
+        .btn-filter-advanced { background: white; color: var(--text-main); border-color: rgba(203, 213, 225, 0.9); }
+        .btn-filter-advanced:hover, .btn-filter-advanced.is-open { border-color: var(--primary); color: var(--primary); background: rgba(37, 99, 235, 0.05); }
+        .btn-filter-advanced .chevron-icon { transition: transform 0.2s ease; }
+        .btn-filter-advanced .chevron-icon.rotate { transform: rotate(180deg); }
+        .mitra-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+        .mitra-filter-field { display: flex; flex-direction: column; gap: 0.45rem; }
+        .mitra-filter-label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px; }
+        .mitra-filter-label .cs-icon { width: 14px; height: 14px; color: var(--primary); }
+        .mitra-filter-field select { width: 100%; padding: 0.62rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 10px; background: white; font-size: 0.88rem; color: var(--text-main); cursor: pointer; transition: all 0.18s ease; font-family: inherit; appearance: auto; -webkit-appearance: auto; -moz-appearance: auto; }
+        .mitra-filter-field select:hover { border-color: rgba(37, 99, 235, 0.4); }
+        .mitra-filter-field select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+        .mitra-filter-advanced { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px dashed rgba(203, 213, 225, 0.7); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; }
+        .checkbox-grid { display: flex; flex-wrap: wrap; gap: 0.45rem; max-height: 200px; overflow-y: auto; padding: 0.75rem; background: rgba(255, 255, 255, 0.7); border: 1px solid rgba(203, 213, 225, 0.6); border-radius: 10px; }
+        .checkbox-grid::-webkit-scrollbar { width: 6px; }
+        .checkbox-grid::-webkit-scrollbar-track { background: transparent; }
+        .checkbox-grid::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.5); border-radius: 3px; }
+        .checkbox-grid::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.7); }
+        .checkbox-chip { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.7rem; border: 1px solid rgba(203, 213, 225, 0.9); border-radius: 999px; background: white; cursor: pointer; font-size: 0.8rem; color: var(--text-main); transition: all 0.15s ease; user-select: none; line-height: 1.2; }
+        .checkbox-chip:hover { border-color: rgba(37, 99, 235, 0.4); background: rgba(37, 99, 235, 0.03); }
+        .checkbox-chip input[type="checkbox"] { width: 13px; height: 13px; margin: 0; cursor: pointer; accent-color: var(--primary); flex-shrink: 0; }
+        .checkbox-chip:has(input:checked) { background: rgba(37, 99, 235, 0.1); border-color: var(--primary); color: var(--primary); font-weight: 600; }
+        .checkbox-empty { font-size: 0.82rem; color: var(--text-muted); font-style: italic; padding: 0.3rem 0.2rem; }
+        .mitra-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px dashed rgba(203, 213, 225, 0.7); }
+        .chips-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin-right: 0.25rem; }
+        .filter-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.45rem 0.3rem 0.7rem; background: rgba(37, 99, 235, 0.08); color: var(--primary); border: 1px solid rgba(37, 99, 235, 0.22); border-radius: 999px; font-size: 0.76rem; font-weight: 600; max-width: 100%; }
+        .filter-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+        .filter-chip button { background: transparent; border: none; padding: 0.15rem; margin: 0; cursor: pointer; color: inherit; display: inline-flex; align-items: center; justify-content: center; opacity: 0.7; transition: opacity 0.15s, background 0.15s; border-radius: 999px; line-height: 0; }
+        .filter-chip button:hover { opacity: 1; background: rgba(37, 99, 235, 0.15); }
+        .filter-chip button i { width: 12px; height: 12px; }
+        [x-cloak] { display: none !important; }
+        @media (max-width: 640px) {
+            .mitra-filter-panel { margin: 1rem; padding: 1rem; }
+            .mitra-filter-toolbar { flex-direction: column; align-items: stretch; }
+            .mitra-filter-toolbar-actions { justify-content: flex-end; }
+            .mitra-filter-grid { grid-template-columns: 1fr; }
+            .filter-chip > span { max-width: 160px; }
         }
 
+        .grid-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 2rem; }
+        .glass-card { background: var(--card-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--card-border); border-radius: 16px; padding: 1.5rem; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); display: flex; flex-direction: column; height: 100%; }
+        .glass-card:hover { transform: translateY(-5px); box-shadow: 0 20px 30px -10px rgba(0, 0, 0, 0.1); border-color: rgba(255, 255, 255, 0.8); }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+        .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+        .badge-dn { background: rgba(16, 185, 129, 0.1); color: #059669; border: 1px solid rgba(16, 185, 129, 0.2); }
+        .badge-ln { background: rgba(245, 158, 11, 0.1); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.2); }
+        .date { font-size: 0.875rem; color: var(--text-muted); font-weight: 500; }
+        .title { font-size: 1.25rem; font-weight: 700; line-height: 1.4; margin-bottom: 1.5rem; color: var(--text-main); flex: 1; }
+        .mitra-info { display: flex; align-items: flex-start; gap: 12px; padding: 1rem; background: rgba(248, 250, 252, 0.5); border-radius: 12px; margin-bottom: 1.5rem; }
+        .mitra-name { font-weight: 600; color: var(--text-main); font-size: 0.95rem; margin-bottom: 2px; }
+        .mitra-country { font-size: 0.8rem; color: var(--text-muted); }
+        .card-footer { margin-top: auto; }
+        .btn-primary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; background: var(--primary); color: white; text-decoration: none; padding: 0.75rem; border-radius: 10px; font-weight: 600; font-size: 0.95rem; transition: background 0.2s; }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .empty-state { grid-column: 1 / -1; text-align: center; padding: 4rem 2rem; background: var(--card-bg); border-radius: 16px; border: 1px dashed #cbd5e1; }
+        .empty-icon { width: 48px; height: 48px; color: #94a3b8; margin: 0 auto 1rem; }
         .icon-sm { width: 14px; height: 14px; }
         .icon-md { width: 20px; height: 20px; }
         .text-muted { color: var(--text-muted); }
 
-        .dark .tab-list,
-        .dark .table-toolbar {
-            background: rgba(15, 23, 42, 0.72);
-            border-color: rgba(148, 163, 184, 0.2);
-        }
+        .dark .tab-list, .dark .table-toolbar { background: rgba(15, 23, 42, 0.72); border-color: rgba(148, 163, 184, 0.2); }
+        .dark .tab-button:not(.active), .dark .survey-note, .dark .field-note { color: #cbd5e1; }
+        .dark .field-grid label, .dark .field-block { background: rgba(15, 23, 42, 0.65); border-color: rgba(148, 163, 184, 0.25); }
+        .dark input[type="text"], .dark input[type="email"], .dark input[type="date"], .dark select, .dark textarea, .dark .search-input { background-color: #0f172a; border-color: #475569; color: var(--text-main); }
+        .dark .cs-filter-select, .dark .cs-filter-date { background: #0f172a !important; border-color: #475569 !important; color: var(--text-main) !important; }
+        .dark .glass-table th { background: rgba(30, 41, 59, 0.9); }
+        .dark .glass-table td { border-bottom-color: rgba(71, 85, 105, 0.55); }
+        .dark .glass-table tbody tr:hover td, .dark .mitra-info, .dark .pagination-container { background: rgba(30, 41, 59, 0.65); }
+        .dark .pagination-container a, .dark .pagination-container span { background-color: #0f172a; border-color: #475569; color: #cbd5e1; }
+        .dark .pagination-container [aria-current="page"] span { background-color: var(--primary); color: white; }
+        .dark .badge-kategori { color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
+        .dark .empty-state { border-color: #475569; }
+        .dark .admin-contact-toolbar { background: linear-gradient(135deg, rgba(99, 102, 241, 0.18) 0%, rgba(59, 130, 246, 0.15) 100%); border-color: rgba(129, 140, 248, 0.35); }
+        .dark .admin-toolbar-title { color: #e2e8f0; }
+        .dark .admin-toolbar-subtitle { color: #94a3b8; }
+        .dark .admin-shield-icon { color: #a5b4fc; }
+        .dark .alert-admin { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.3); color: #6ee7b7; }
+        .dark .admin-master-checkbox { background: rgba(30, 41, 59, 0.7); border-color: rgba(129, 140, 248, 0.4); }
+        .dark .admin-master-checkbox:hover { background: rgba(30, 41, 59, 0.95); }
+        .dark .admin-master-label { color: #e2e8f0; }
+        .dark .glass-table td.contact-hidden { color: #94a3b8; }
 
-        .dark .tab-button:not(.active),
-        .dark .survey-note,
-        .dark .field-note {
-            color: #cbd5e1;
-        }
-
-        .dark .field-grid label,
-        .dark .field-block {
-            background: rgba(15, 23, 42, 0.65);
-            border-color: rgba(148, 163, 184, 0.25);
-        }
-
-        .dark input[type="text"],
-        .dark input[type="email"],
-        .dark input[type="date"],
-        .dark select,
-        .dark textarea,
-        .dark .search-input {
-            background-color: #0f172a;
-            border-color: #475569;
-            color: var(--text-main);
-        }
-
-        .dark .cs-filter-select,
-        .dark .cs-filter-date {
-            background: #0f172a !important;
-            border-color: #475569 !important;
-            color: var(--text-main) !important;
-        }
-
-        .dark .glass-table th {
-            background: rgba(30, 41, 59, 0.9);
-        }
-
-        .dark .glass-table td {
-            border-bottom-color: rgba(71, 85, 105, 0.55);
-        }
-
-        .dark .glass-table tbody tr:hover td,
-        .dark .mitra-info,
-        .dark .pagination-container {
-            background: rgba(30, 41, 59, 0.65);
-        }
-
-        .dark .pagination-container a,
-        .dark .pagination-container span {
-            background-color: #0f172a;
-            border-color: #475569;
-            color: #cbd5e1;
-        }
-
-        .dark .pagination-container [aria-current="page"] span {
-            background-color: var(--primary);
-            color: white;
-        }
-
-        .dark .badge-kategori {
-            color: #93c5fd;
-            border-color: rgba(59, 130, 246, 0.35);
-        }
-
-        .dark .empty-state {
-            border-color: #475569;
-        }
-
-        /* ============ DARK MODE: Admin Contact Toolbar ============ */
-        .dark .admin-contact-toolbar {
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.18) 0%, rgba(59, 130, 246, 0.15) 100%);
-            border-color: rgba(129, 140, 248, 0.35);
-        }
-
-        .dark .admin-toolbar-title {
-            color: #e2e8f0;
-        }
-
-        .dark .admin-toolbar-subtitle {
-            color: #94a3b8;
-        }
-
-        .dark .admin-shield-icon {
-            color: #a5b4fc;
-        }
-
-        .dark .alert-admin {
-            background: rgba(16, 185, 129, 0.15);
-            border-color: rgba(16, 185, 129, 0.3);
-            color: #6ee7b7;
-        }
-
-        .dark .admin-master-checkbox {
-            background: rgba(30, 41, 59, 0.7);
-            border-color: rgba(129, 140, 248, 0.4);
-        }
-
-        .dark .admin-master-checkbox:hover {
-            background: rgba(30, 41, 59, 0.95);
-        }
-
-        .dark .admin-master-label {
-            color: #e2e8f0;
-        }
-
-        .dark .glass-table td.contact-hidden {
-            color: #94a3b8;
-        }
+        .dark .mitra-filter-panel { background: linear-gradient(180deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.5) 100%); border-color: rgba(148, 163, 184, 0.25); }
+        .dark .mitra-filter-toolbar, .dark .mitra-filter-chips, .dark .mitra-filter-advanced { border-color: rgba(71, 85, 105, 0.55); }
+        .dark .mitra-filter-title { color: #e2e8f0; }
+        .dark .mitra-filter-subtitle { color: #94a3b8; }
+        .dark .mitra-filter-icon-wrap { background: linear-gradient(135deg, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0.05) 100%); color: #93c5fd; }
+        .dark .mitra-active-badge { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+        .dark .btn-filter-advanced { background: #0f172a; color: #e2e8f0; border-color: #475569; }
+        .dark .btn-filter-advanced:hover, .dark .btn-filter-advanced.is-open { border-color: var(--primary); color: #93c5fd; background: rgba(37, 99, 235, 0.15); }
+        .dark .mitra-filter-label { color: #94a3b8; }
+        .dark .mitra-filter-field select { background: #0f172a; border-color: #475569; color: #e2e8f0; }
+        .dark .checkbox-grid { background: rgba(15, 23, 42, 0.5); border-color: rgba(71, 85, 105, 0.6); }
+        .dark .checkbox-chip { background: #1e293b; border-color: #475569; color: #e2e8f0; }
+        .dark .checkbox-chip:hover { border-color: rgba(147, 197, 253, 0.5); background: rgba(30, 41, 59, 1); }
+        .dark .checkbox-chip:has(input:checked) { background: rgba(37, 99, 235, 0.25); border-color: #60a5fa; color: #93c5fd; }
+        .dark .checkbox-empty { color: #64748b; }
+        .dark .filter-chip { background: rgba(37, 99, 235, 0.2); color: #93c5fd; border-color: rgba(59, 130, 246, 0.4); }
+        .dark .filter-chip button:hover { background: rgba(59, 130, 246, 0.25); }
+        .dark .chips-label { color: #94a3b8; }
     </style>
+
     <script>
         document.addEventListener('livewire:navigated', () => {
             if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -1603,6 +1057,11 @@
         });
         document.addEventListener('livewire:update', () => {
             if (typeof lucide !== 'undefined') lucide.createIcons();
+        });
+        document.addEventListener('livewire:init', () => {
+            Livewire.hook('morph.updated', () => {
+                if (typeof lucide !== 'undefined') lucide.createIcons();
+            });
         });
     </script>
 </div>
