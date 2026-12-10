@@ -6,20 +6,24 @@
 
     <div class="tabbed-panel">
         <div class="tab-list" role="tablist">
-            <button wire:click.prevent="$set('activeTab', 'caseStudies')" type="button" class="tab-button {{ $activeTab === 'caseStudies' ? 'active' : '' }}">
+            <button wire:click.prevent="$set('activeTab', 'caseStudies')" type="button"
+                class="tab-button {{ $activeTab === 'caseStudies' ? 'active' : '' }}">
                 Case Study
                 <span class="tab-count">{{ $caseStudyCount }}</span>
             </button>
-            <button wire:click.prevent="$set('activeTab', 'pressReleases')" type="button" class="tab-button {{ $activeTab === 'pressReleases' ? 'active' : '' }}">
+            <button wire:click.prevent="$set('activeTab', 'pressReleases')" type="button"
+                class="tab-button {{ $activeTab === 'pressReleases' ? 'active' : '' }}">
                 Press Release
                 <span class="tab-count">{{ $pressReleaseCount }}</span>
             </button>
-            <button wire:click.prevent="$set('activeTab', 'mitra')" type="button" class="tab-button {{ $activeTab === 'mitra' ? 'active' : '' }}">Mitra</button>
-            <button wire:click.prevent="$set('activeTab', 'survey')" type="button" class="tab-button {{ $activeTab === 'survey' ? 'active' : '' }}">Kuisioner Kepuasan</button>
+            <button wire:click.prevent="$set('activeTab', 'mitra')" type="button"
+                class="tab-button {{ $activeTab === 'mitra' ? 'active' : '' }}">Mitra</button>
+            <button wire:click.prevent="$set('activeTab', 'survey')" type="button"
+                class="tab-button {{ $activeTab === 'survey' ? 'active' : '' }}">Kuisioner Kepuasan</button>
         </div>
     </div>
 
-    @if($activeTab === 'caseStudies')
+    @if ($activeTab === 'caseStudies')
         <div class="cs-filter-bar">
             <div class="cs-filter-fields">
                 <div class="cs-filter-group">
@@ -29,7 +33,7 @@
                     </label>
                     <select id="csYearSelect" wire:model.live="caseStudyYear" class="cs-filter-select">
                         <option value="">Semua Tahun</option>
-                        @foreach($caseStudyYears as $yr)
+                        @foreach ($caseStudyYears as $yr)
                             <option value="{{ $yr }}">{{ $yr }}</option>
                         @endforeach
                     </select>
@@ -52,7 +56,7 @@
                 </div>
             </div>
 
-            @if(!empty($caseStudyYear) || !empty($caseStudyDateFrom) || !empty($caseStudyDateTo))
+            @if (!empty($caseStudyYear) || !empty($caseStudyDateFrom) || !empty($caseStudyDateTo))
                 <button type="button" wire:click="resetCaseStudyFilters" class="cs-btn-reset" title="Reset Filter">
                     <i data-lucide="rotate-ccw" class="cs-icon"></i>
                     <span>Reset Filter</span>
@@ -65,10 +69,12 @@
                 <div class="glass-card">
                     <div class="card-header">
                         <span class="badge {{ $study->jenis === 'Dalam Negeri' ? 'badge-dn' : 'badge-ln' }}">
-                            <i data-lucide="{{ $study->jenis === 'Dalam Negeri' ? 'building-2' : 'globe-2' }}" class="icon-sm"></i>
+                            <i data-lucide="{{ $study->jenis === 'Dalam Negeri' ? 'building-2' : 'globe-2' }}"
+                                class="icon-sm"></i>
                             {{ $study->jenis }}
                         </span>
-                        <span class="date">{{ $study->tanggal_awal ? $study->tanggal_awal->format('d F Y') : '-' }}</span>
+                        <span
+                            class="date">{{ $study->tanggal_awal ? $study->tanggal_awal->format('d F Y') : '-' }}</span>
                     </div>
 
                     <h3 class="title">{{ $study->judul }}</h3>
@@ -78,17 +84,20 @@
                         <div>
                             <p class="mitra-name">{{ $study->public_mitra_name }}</p>
                             <p class="mitra-country">
-                                {{ $study->jenis === 'Luar Negeri' ? ($study->mitra->negara->nama_negara ?? '-') : 'Indonesia' }}
+                                {{ $study->jenis === 'Luar Negeri' ? $study->mitra->negara->nama_negara ?? '-' : 'Indonesia' }}
                             </p>
                         </div>
                     </div>
 
-                    @if($study->link_dokumen)
+                    @if ($study->link_dokumen)
                         <div class="card-footer">
                             @php
-                                $path = is_array($study->link_dokumen) ? array_values($study->link_dokumen)[0] : $study->link_dokumen;
+                                $path = is_array($study->link_dokumen)
+                                    ? array_values($study->link_dokumen)[0]
+                                    : $study->link_dokumen;
                             @endphp
-                            <a href="{{ route('view-dokumen', ['path' => $path, 'id' => $study->id]) }}" target="_blank" class="btn-primary">
+                            <a href="{{ route('view-dokumen', ['path' => $path, 'id' => $study->id]) }}"
+                                target="_blank" class="btn-primary">
                                 <i data-lucide="file-text" class="icon-sm"></i>
                                 Lihat Dokumen
                             </a>
@@ -112,7 +121,7 @@
                     </label>
                     <select id="prYearSelect" wire:model.live="pressReleaseYear" class="cs-filter-select">
                         <option value="">Semua Tahun</option>
-                        @foreach($pressReleaseYears as $yr)
+                        @foreach ($pressReleaseYears as $yr)
                             <option value="{{ $yr }}">{{ $yr }}</option>
                         @endforeach
                     </select>
@@ -131,12 +140,14 @@
                         <i data-lucide="calendar-days" class="cs-icon"></i>
                         <span>Sampai Tanggal:</span>
                     </label>
-                    <input type="date" id="prDateTo" wire:model.live="pressReleaseDateTo" class="cs-filter-date">
+                    <input type="date" id="prDateTo" wire:model.live="pressReleaseDateTo"
+                        class="cs-filter-date">
                 </div>
             </div>
 
-            @if(!empty($pressReleaseYear) || !empty($pressReleaseDateFrom) || !empty($pressReleaseDateTo))
-                <button type="button" wire:click="resetPressReleaseFilters" class="cs-btn-reset" title="Reset Filter">
+            @if (!empty($pressReleaseYear) || !empty($pressReleaseDateFrom) || !empty($pressReleaseDateTo))
+                <button type="button" wire:click="resetPressReleaseFilters" class="cs-btn-reset"
+                    title="Reset Filter">
                     <i data-lucide="rotate-ccw" class="cs-icon"></i>
                     <span>Reset Filter</span>
                 </button>
@@ -147,11 +158,14 @@
             @forelse($pressReleases as $press)
                 <div class="glass-card">
                     <div class="card-header">
-                        <span class="badge {{ ($press->jenis ?? 'Dalam Negeri') === 'Dalam Negeri' ? 'badge-dn' : 'badge-ln' }}">
-                            <i data-lucide="{{ ($press->jenis ?? 'Dalam Negeri') === 'Dalam Negeri' ? 'building-2' : 'globe-2' }}" class="icon-sm"></i>
+                        <span
+                            class="badge {{ ($press->jenis ?? 'Dalam Negeri') === 'Dalam Negeri' ? 'badge-dn' : 'badge-ln' }}">
+                            <i data-lucide="{{ ($press->jenis ?? 'Dalam Negeri') === 'Dalam Negeri' ? 'building-2' : 'globe-2' }}"
+                                class="icon-sm"></i>
                             {{ $press->jenis ?? 'Dalam Negeri' }}
                         </span>
-                        <span class="date">{{ $press->tanggal_awal ? $press->tanggal_awal->format('d F Y') : '-' }}</span>
+                        <span
+                            class="date">{{ $press->tanggal_awal ? $press->tanggal_awal->format('d F Y') : '-' }}</span>
                     </div>
 
                     <h3 class="title">{{ $press->judul }}</h3>
@@ -159,15 +173,19 @@
                     <div class="mitra-info">
                         <i data-lucide="newspaper" class="icon-md text-muted"></i>
                         <div>
-                            <p class="mitra-name">{{ $press->mitra?->nama_mitra ? $press->public_mitra_name : 'Publikasi / Media Eksternal' }}</p>
+                            <p class="mitra-name">
+                                {{ $press->mitra?->nama_mitra ? $press->public_mitra_name : 'Publikasi / Media Eksternal' }}
+                            </p>
                             <p class="mitra-country">
-                                {{ $press->mitra ? ($press->jenis === 'Luar Negeri' ? ($press->mitra->negara->nama_negara ?? '-') : 'Indonesia') : 'Berita / Publikasi' }}
+                                {{ $press->mitra ? ($press->jenis === 'Luar Negeri' ? $press->mitra->negara->nama_negara ?? '-' : 'Indonesia') : 'Berita / Publikasi' }}
                             </p>
                         </div>
                     </div>
 
                     @php
-                        $rawPressLink = is_array($press->link_dokumen) ? array_values($press->link_dokumen)[0] : $press->link_dokumen;
+                        $rawPressLink = is_array($press->link_dokumen)
+                            ? array_values($press->link_dokumen)[0]
+                            : $press->link_dokumen;
                         $targetUrl = null;
                         if (!empty($rawPressLink) && $rawPressLink !== '-') {
                             $targetUrl = trim((string) $rawPressLink);
@@ -177,9 +195,11 @@
                         }
                     @endphp
 
-                    @if(!empty($targetUrl))
+                    @if (!empty($targetUrl))
                         <div class="card-footer">
-                            <a href="{{ $targetUrl }}" target="_blank" rel="noopener noreferrer" class="btn-primary" style="background: linear-gradient(135deg, #059669 0%, #10b981 100%);">
+                            <a href="{{ $targetUrl }}" target="_blank" rel="noopener noreferrer"
+                                class="btn-primary"
+                                style="background: linear-gradient(135deg, #059669 0%, #10b981 100%);">
                                 <i data-lucide="external-link" class="icon-sm"></i>
                                 Buka Tautan Berita
                             </a>
@@ -198,36 +218,67 @@
             // $showContactColumns sudah dihitung di render() berdasarkan role + toggle.
             $totalColumns = $showContactColumns ? 7 : 4;
 
-            $activeMitraFilterCount = (int) ($mitraStatus !== 'AKTIF')
-                + (int) ($mitraCakupan !== '')
-                + (int) ($mitraKategori !== '')
-                + (int) ($mitraNegara !== '')
-                + (int) ($mitraJurusans !== [])
-                + (int) ($mitraProdis !== []);
+            $activeMitraFilterCount =
+                (int) ($mitraStatus !== 'AKTIF') +
+                (int) ($mitraCakupan !== '') +
+                (int) ($mitraKategori !== '') +
+                (int) ($mitraNegara !== '') +
+                (int) ($mitraJurusans !== []) +
+                (int) ($mitraProdis !== []);
 
             $activeChips = [];
             if ($mitraStatus !== 'AKTIF') {
-                $activeChips[] = ['key' => 'status', 'label' => 'Status: ' . $mitraStatus, 'setProp' => 'mitraStatus', 'setVal' => "'AKTIF'"];
+                $activeChips[] = [
+                    'key' => 'status',
+                    'label' => 'Status: ' . $mitraStatus,
+                    'setProp' => 'mitraStatus',
+                    'setVal' => "'AKTIF'",
+                ];
             }
             if ($mitraCakupan !== '') {
                 $label = $mitraCakupan === 'dalam_negeri' ? 'Dalam Negeri' : 'Luar Negeri';
-                $activeChips[] = ['key' => 'cakupan', 'label' => 'Cakupan: ' . $label, 'setProp' => 'mitraCakupan', 'setVal' => "''"];
+                $activeChips[] = [
+                    'key' => 'cakupan',
+                    'label' => 'Cakupan: ' . $label,
+                    'setProp' => 'mitraCakupan',
+                    'setVal' => "''",
+                ];
             }
             if ($mitraKategori !== '') {
                 $label = $mitraKategoriOptions[$mitraKategori] ?? $mitraKategori;
-                $activeChips[] = ['key' => 'kategori', 'label' => 'Kategori: ' . $label, 'setProp' => 'mitraKategori', 'setVal' => "''"];
+                $activeChips[] = [
+                    'key' => 'kategori',
+                    'label' => 'Kategori: ' . $label,
+                    'setProp' => 'mitraKategori',
+                    'setVal' => "''",
+                ];
             }
             if ($mitraNegara !== '') {
                 $label = $mitraNegaraOptions[$mitraNegara] ?? $mitraNegara;
-                $activeChips[] = ['key' => 'negara', 'label' => 'Negara: ' . $label, 'setProp' => 'mitraNegara', 'setVal' => "''"];
+                $activeChips[] = [
+                    'key' => 'negara',
+                    'label' => 'Negara: ' . $label,
+                    'setProp' => 'mitraNegara',
+                    'setVal' => "''",
+                ];
             }
             if ($mitraJurusans !== []) {
                 $names = array_map(fn($id) => $mitraJurusanOptions[$id] ?? $id, $mitraJurusans);
-                $activeChips[] = ['key' => 'jurusan', 'label' => 'Jurusan: ' . implode(', ', $names), 'setProp' => 'mitraJurusans', 'setVal' => "[]"];
+                $activeChips[] = [
+                    'key' => 'jurusan',
+                    'label' => 'Jurusan: ' . implode(', ', $names),
+                    'setProp' => 'mitraJurusans',
+                    'setVal' => '[]',
+                ];
             }
             if ($mitraProdis !== []) {
                 $names = array_map(fn($id) => $mitraProdiOptions[$id] ?? $id, $mitraProdis);
-                $activeChips[] = ['key' => 'prodi', 'label' => 'Prodi: ' . implode(', ', $names), 'setProp' => 'mitraProdis', 'setVal' => "[]"];
+                $activeChips[] = [
+                    'key' => 'prodi',
+                    'label' => 'Prodi: ' . implode(', ', $names),
+                    'setProp' => 'mitraProdis',
+                    'setVal' => '[]',
+                ];
             }
 
             $hasAdvanced = count($mitraJurusans) > 0 || count($mitraProdis) > 0;
@@ -243,7 +294,8 @@
             <div class="table-toolbar mitra-top-toolbar">
                 <div class="search-box">
                     <i data-lucide="search" class="search-icon"></i>
-                    <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari nama mitra..." class="search-input">
+                    <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari nama mitra..."
+                        class="search-input">
                 </div>
 
                 <div class="mitra-toolbar-right">
@@ -312,18 +364,18 @@
                         <label class="mitra-filter-label" for="mitraKategoriSelect">Kategori</label>
                         <select id="mitraKategoriSelect" wire:model.live="mitraKategori">
                             <option value="">Semua Kategori</option>
-                            @foreach($mitraKategoriOptions as $id => $kategori)
+                            @foreach ($mitraKategoriOptions as $id => $kategori)
                                 <option value="{{ $id }}">{{ $kategori }}</option>
                             @endforeach
                         </select>
                     </div>
 
-                    @if($mitraCakupan !== 'dalam_negeri')
+                    @if ($mitraCakupan !== 'dalam_negeri')
                         <div class="mitra-filter-field">
                             <label class="mitra-filter-label" for="mitraNegaraSelect">Negara</label>
                             <select id="mitraNegaraSelect" wire:model.live="mitraNegara">
                                 <option value="">Semua Negara</option>
-                                @foreach($mitraNegaraOptions as $id => $negara)
+                                @foreach ($mitraNegaraOptions as $id => $negara)
                                     <option value="{{ $id }}">{{ $negara }}</option>
                                 @endforeach
                             </select>
@@ -337,7 +389,8 @@
                         <div class="checkbox-grid">
                             @forelse($mitraJurusanOptions as $id => $jurusan)
                                 <label class="checkbox-chip">
-                                    <input type="checkbox" wire:model.live="mitraJurusans" value="{{ $id }}">
+                                    <input type="checkbox" wire:model.live="mitraJurusans"
+                                        value="{{ $id }}">
                                     <span>{{ $jurusan }}</span>
                                 </label>
                             @empty
@@ -351,7 +404,8 @@
                         <div class="checkbox-grid">
                             @forelse($mitraProdiOptions as $id => $prodi)
                                 <label class="checkbox-chip">
-                                    <input type="checkbox" wire:model.live="mitraProdis" value="{{ $id }}">
+                                    <input type="checkbox" wire:model.live="mitraProdis"
+                                        value="{{ $id }}">
                                     <span>{{ $prodi }}</span>
                                 </label>
                             @empty
@@ -361,12 +415,14 @@
                     </div>
                 </div>
 
-                @if($activeMitraFilterCount > 0)
+                @if ($activeMitraFilterCount > 0)
                     <div class="mitra-filter-chips">
-                        @foreach($activeChips as $chip)
+                        @foreach ($activeChips as $chip)
                             <span class="filter-chip">
                                 <span>{{ $chip['label'] }}</span>
-                                <button type="button" wire:click="$set('{{ $chip['setProp'] }}', {{ $chip['setVal'] }})" title="Hapus filter">
+                                <button type="button"
+                                    wire:click="$set('{{ $chip['setProp'] }}', {{ $chip['setVal'] }})"
+                                    title="Hapus filter">
                                     <i data-lucide="x"></i>
                                 </button>
                             </span>
@@ -382,7 +438,7 @@
                         <th>Negara</th>
                         <th>Kategori</th>
                         <th>QS Rank</th>
-                        @if($showContactColumns)
+                        @if ($showContactColumns)
                             <th>Telepon</th>
                             <th>Email</th>
                             <th>Alamat</th>
@@ -391,64 +447,63 @@
                 </thead>
                 <tbody>
                     @forelse($mitras as $mitra)
-                    <tr>
-                        <td>
-                            <div class="mitra-name-cell">
-                                <i data-lucide="building" class="icon-md text-muted"></i>
-                                <span class="font-semibold">{{ $mitra->nama_mitra_display }}</span>
-                            </div>
-                        </td>
-                        <td>
-                            <div class="country-cell">
-                                <i data-lucide="map-pin" class="icon-sm"></i>
-                                {{ $mitra->negara ? $mitra->negara->nama_negara : 'Indonesia' }}
-                            </div>
-                        </td>
-                        <td>
-                            @if($mitra->kategori)
-                                <span class="badge badge-kategori">{{ $mitra->kategori->kategori }}</span>
-                            @else
-                                -
-                            @endif
-                        </td>
-                        <td>
-                            {{ $mitra->qs_rank ? '#' . $mitra->qs_rank : '-' }}
-                        </td>
+                        <tr>
+                            <td>
+                                <div class="mitra-name-cell">
+                                    <i data-lucide="building" class="icon-md text-muted"></i>
+                                    <span class="font-semibold">{{ $mitra->nama_mitra_display }}</span>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="country-cell">
+                                    <i data-lucide="map-pin" class="icon-sm"></i>
+                                    {{ $mitra->negara ? $mitra->negara->nama_negara : 'Indonesia' }}
+                                </div>
+                            </td>
+                            <td>
+                                @if ($mitra->kategori)
+                                    <span class="badge badge-kategori">{{ $mitra->kategori->kategori }}</span>
+                                @else
+                                    -
+                                @endif
+                            </td>
+                            <td>
+                                {{ $mitra->qs_rank ? '#' . $mitra->qs_rank : '-' }}
+                            </td>
 
-                        @if($showContactColumns)
-                            @if($isAdminPanel)
-                                {{-- Admin: indikator strikethrough untuk field yang disembunyikan --}}
-                                <td class="{{ !$mitra->tampilkan_telepon ? 'contact-hidden' : '' }}">
-                                    {{ $mitra->telepon ?: '—' }}
-                                </td>
-                                <td class="{{ !$mitra->tampilkan_email ? 'contact-hidden' : '' }}">
-                                    {{ $mitra->email ?: '—' }}
-                                </td>
-                                <td class="{{ !$mitra->tampilkan_alamat ? 'contact-hidden' : '' }}">
-                                    {{ $mitra->alamat ?: '—' }}
-                                </td>
-                            @else
-                                {{-- Dosen / Mahasiswa: tampil polos --}}
-                                <td>{{ $mitra->telepon ?: '-' }}</td>
-                                <td>{{ $mitra->email ?: '-' }}</td>
-                                <td>{{ $mitra->alamat ?: '-' }}</td>
+                            @if ($showContactColumns)
+                                @if ($isAdminPanel)
+                                    <td class="{{ !$mitra->tampilkan_telepon ? 'contact-hidden' : '' }}">
+                                        {{ $mitra->telepon ?: '—' }}
+                                    </td>
+                                    <td class="{{ !$mitra->tampilkan_email ? 'contact-hidden' : '' }}">
+                                        {{ $mitra->email ?: '—' }}
+                                    </td>
+                                    <td class="{{ !$mitra->tampilkan_alamat ? 'contact-hidden' : '' }}">
+                                        {{ $mitra->alamat ?: '—' }}
+                                    </td>
+                                @else
+                                    <td>{{ $mitra->telepon ?: '-' }}</td>
+                                    <td>{{ $mitra->email ?: '-' }}</td>
+                                    <td>{{ $mitra->alamat ?: '-' }}</td>
+                                @endif
                             @endif
-                        @endif
-                    </tr>
+                        </tr>
                     @empty
-                    <tr>
-                        <td colspan="{{ $totalColumns }}" class="text-center py-8">
-                            <div class="empty-state-small">
-                                <i data-lucide="users" class="empty-icon-small"></i>
-                                <p>{{ $search !== '' || $activeMitraFilterCount > 0 ? 'Tidak ada mitra yang sesuai dengan pencarian atau filter.' : 'Belum ada data Mitra.' }}</p>
-                            </div>
-                        </td>
-                    </tr>
+                        <tr>
+                            <td colspan="{{ $totalColumns }}" class="text-center py-8">
+                                <div class="empty-state-small">
+                                    <i data-lucide="users" class="empty-icon-small"></i>
+                                    <p>{{ $search !== '' || $activeMitraFilterCount > 0 ? 'Tidak ada mitra yang sesuai dengan pencarian atau filter.' : 'Belum ada data Mitra.' }}
+                                    </p>
+                                </div>
+                            </td>
+                        </tr>
                     @endforelse
                 </tbody>
             </table>
 
-            @if($mitras->hasPages())
+            @if ($mitras->hasPages())
                 <div class="pagination-container">
                     {{ $mitras->links() }}
                 </div>
@@ -461,13 +516,16 @@
                     <div>
                         <p class="eyebrow">Kuisioner Kepuasan</p>
                         <h3>Bagikan pengalaman Anda dengan SIMKERMA</h3>
-                        <p>Isi kuisioner berikut agar kami dapat meningkatkan layanan dan kemudahan penggunaan platform.</p>
-                        <p class="survey-note">Masukkan nomor MOU/PKS/IA yang sudah Anda miliki untuk membuka formulir. Jika nomor valid, institusi/mitra akan terisi otomatis.</p>
-                        <p class="survey-note-small">Pastikan nomor dokumen benar agar pengisian valid dan hanya pihak yang terverifikasi dapat mengirimkan kuisioner.</p>
+                        <p>Isi kuisioner berikut agar kami dapat meningkatkan layanan dan kemudahan penggunaan platform.
+                        </p>
+                        <p class="survey-note">Masukkan nomor MOU/PKS/IA yang sudah Anda miliki untuk membuka formulir.
+                            Jika nomor valid, institusi/mitra akan terisi otomatis.</p>
+                        <p class="survey-note-small">Pastikan nomor dokumen benar agar pengisian valid dan hanya pihak
+                            yang terverifikasi dapat mengirimkan kuisioner.</p>
                     </div>
                 </div>
 
-                @if(session()->has('success'))
+                @if (session()->has('success'))
                     <div class="alert-success">
                         {{ session('success') }}
                     </div>
@@ -478,29 +536,41 @@
                         <label>
                             <span>Nama</span>
                             <input type="text" wire:model.defer="surveyNama" placeholder="Nama lengkap" />
-                            @error('surveyNama') <span class="field-error">{{ $message }}</span> @enderror
+                            @error('surveyNama')
+                                <span class="field-error">{{ $message }}</span>
+                            @enderror
                         </label>
                         <label>
                             <span>Jabatan</span>
                             <input type="text" wire:model.defer="surveyJabatan" placeholder="Jabatan Anda" />
-                            @error('surveyJabatan') <span class="field-error">{{ $message }}</span> @enderror
+                            @error('surveyJabatan')
+                                <span class="field-error">{{ $message }}</span>
+                            @enderror
                         </label>
                         <label>
                             <span>Institusi / Afiliasi</span>
-                            <input type="text" wire:model.defer="surveyInstansi" placeholder="Instansi akan terisi otomatis setelah nomor MOU/PKS/IA valid" />
-                            @error('surveyInstansi') <span class="field-error">{{ $message }}</span> @enderror
+                            <input type="text" wire:model.defer="surveyInstansi"
+                                placeholder="Instansi akan terisi otomatis setelah nomor MOU/PKS/IA valid" />
+                            @error('surveyInstansi')
+                                <span class="field-error">{{ $message }}</span>
+                            @enderror
                         </label>
                         <label>
                             <span>Nomor MOU/PKS/IA</span>
-                            <input type="text" wire:model="surveyNomorDokumen" placeholder="Contoh: MOU-123/2026 atau PKS/456" />
+                            <input type="text" wire:model="surveyNomorDokumen"
+                                placeholder="Contoh: MOU-123/2026 atau PKS/456" />
                             <span class="field-note">Masukkan nomor dokumen</span>
-                            @error('surveyNomorDokumen') <span class="field-error">{{ $message }}</span> @enderror
+                            @error('surveyNomorDokumen')
+                                <span class="field-error">{{ $message }}</span>
+                            @enderror
 
-                            @if(!empty($suggestions))
+                            @if (!empty($suggestions))
                                 <ul class="suggestions">
-                                    @foreach($suggestions as $s)
+                                    @foreach ($suggestions as $s)
                                         <li>
-                                            <button type="button" wire:click.prevent="selectSuggestion('{{ $s['nomor'] }}')">{{ $s['nomor'] }} — {{ $s['mitra'] ?? '-' }}</button>
+                                            <button type="button"
+                                                wire:click.prevent="selectSuggestion('{{ $s['nomor'] }}')">{{ $s['nomor'] }}
+                                                — {{ $s['mitra'] ?? '-' }}</button>
                                         </li>
                                     @endforeach
                                 </ul>
@@ -511,114 +581,156 @@
                         <label>
                             <span>Alamat email</span>
                             <input type="email" wire:model.defer="surveyEmail" placeholder="Alamat email" />
-                            @error('surveyEmail') <span class="field-error">{{ $message }}</span> @enderror
+                            @error('surveyEmail')
+                                <span class="field-error">{{ $message }}</span>
+                            @enderror
                         </label>
                         <label>
                             <span>Nomor telepon</span>
                             <input type="text" wire:model.defer="surveyTelepon" placeholder="Nomor telepon" />
-                            @error('surveyTelepon') <span class="field-error">{{ $message }}</span> @enderror
+                            @error('surveyTelepon')
+                                <span class="field-error">{{ $message }}</span>
+                            @enderror
                         </label>
                     </div>
 
-                    <p class="rating-instruction">Silakan pilih bintang yang sesuai. Nilai 1 = Sangat Tidak Setuju, nilai 5 = Sangat Setuju.</p>
+                    <p class="rating-instruction">Silakan pilih bintang yang sesuai. Nilai 1 = Sangat Tidak Setuju,
+                        nilai 5 = Sangat Setuju.</p>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Polinema mudah dan cepat dalam berkomunikasi serta merespons kebutuhan kami.</legend>
+                        <legend class="field-label">Polinema mudah dan cepat dalam berkomunikasi serta merespons
+                            kebutuhan kami.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyKomunikasi-{{ $i }}" name="surveyKomunikasi" value="{{ $i }}" wire:model="surveyKomunikasi" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio" id="surveyKomunikasi-{{ $i }}"
+                                    name="surveyKomunikasi" value="{{ $i }}"
+                                    wire:model="surveyKomunikasi" />
                                 <label class="star-label" for="surveyKomunikasi-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyKomunikasi') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyKomunikasi')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
                         <legend class="field-label">Polinema memproses naskah kerja sama dengan cepat.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyProses-{{ $i }}" name="surveyProses" value="{{ $i }}" wire:model="surveyProses" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio" id="surveyProses-{{ $i }}"
+                                    name="surveyProses" value="{{ $i }}" wire:model="surveyProses" />
                                 <label class="star-label" for="surveyProses-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyProses') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyProses')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Polinema memberikan bantuan kepada kami dengan baik saat dibutuhkan.</legend>
+                        <legend class="field-label">Polinema memberikan bantuan kepada kami dengan baik saat
+                            dibutuhkan.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyBantuan-{{ $i }}" name="surveyBantuan" value="{{ $i }}" wire:model="surveyBantuan" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio" id="surveyBantuan-{{ $i }}"
+                                    name="surveyBantuan" value="{{ $i }}" wire:model="surveyBantuan" />
                                 <label class="star-label" for="surveyBantuan-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyBantuan') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyBantuan')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">SDM Polinema memiliki kapasitas dan profesionalisme yang baik dalam memberikan pelayanan prima.</legend>
+                        <legend class="field-label">SDM Polinema memiliki kapasitas dan profesionalisme yang baik dalam
+                            memberikan pelayanan prima.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveySdmProfesionalisme-{{ $i }}" name="surveySdmProfesionalisme" value="{{ $i }}" wire:model="surveySdmProfesionalisme" />
-                                <label class="star-label" for="surveySdmProfesionalisme-{{ $i }}">★</label>
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio"
+                                    id="surveySdmProfesionalisme-{{ $i }}" name="surveySdmProfesionalisme"
+                                    value="{{ $i }}" wire:model="surveySdmProfesionalisme" />
+                                <label class="star-label"
+                                    for="surveySdmProfesionalisme-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveySdmProfesionalisme') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveySdmProfesionalisme')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
                         <legend class="field-label">Kerja sama ini sesuai dengan harapan kami.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyHarapan-{{ $i }}" name="surveyHarapan" value="{{ $i }}" wire:model="surveyHarapan" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio" id="surveyHarapan-{{ $i }}"
+                                    name="surveyHarapan" value="{{ $i }}" wire:model="surveyHarapan" />
                                 <label class="star-label" for="surveyHarapan-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyHarapan') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyHarapan')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
                         <legend class="field-label">Mitra mendapatkan manfaat dari kerja sama ini.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyManfaat-{{ $i }}" name="surveyManfaat" value="{{ $i }}" wire:model="surveyManfaat" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio" id="surveyManfaat-{{ $i }}"
+                                    name="surveyManfaat" value="{{ $i }}" wire:model="surveyManfaat" />
                                 <label class="star-label" for="surveyManfaat-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyManfaat') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyManfaat')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Kami akan kembali ke Polinema di masa mendatang untuk kerja sama atau acara lain.</legend>
+                        <legend class="field-label">Kami akan kembali ke Polinema di masa mendatang untuk kerja sama
+                            atau acara lain.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyKembali-{{ $i }}" name="surveyKembali" value="{{ $i }}" wire:model="surveyKembali" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio" id="surveyKembali-{{ $i }}"
+                                    name="surveyKembali" value="{{ $i }}" wire:model="surveyKembali" />
                                 <label class="star-label" for="surveyKembali-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyKembali') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyKembali')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Kerja sama telah diimplementasikan dalam aktivitas yang sesuai dengan MoU yang disepakati bersama.</legend>
+                        <legend class="field-label">Kerja sama telah diimplementasikan dalam aktivitas yang sesuai
+                            dengan MoU yang disepakati bersama.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyImplementasi-{{ $i }}" name="surveyImplementasi" value="{{ $i }}" wire:model="surveyImplementasi" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio"
+                                    id="surveyImplementasi-{{ $i }}" name="surveyImplementasi"
+                                    value="{{ $i }}" wire:model="surveyImplementasi" />
                                 <label class="star-label" for="surveyImplementasi-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyImplementasi') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyImplementasi')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Laporan kegiatan kerja sama telah dibuat dan dikomunikasikan dengan baik antara Polinema dan kami.</legend>
+                        <legend class="field-label">Laporan kegiatan kerja sama telah dibuat dan dikomunikasikan dengan
+                            baik antara Polinema dan kami.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyLaporan-{{ $i }}" name="surveyLaporan" value="{{ $i }}" wire:model="surveyLaporan" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio" id="surveyLaporan-{{ $i }}"
+                                    name="surveyLaporan" value="{{ $i }}" wire:model="surveyLaporan" />
                                 <label class="star-label" for="surveyLaporan-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyLaporan') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyLaporan')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <div class="field-block">
@@ -629,150 +741,219 @@
                                 <option value="Ya">Ya</option>
                                 <option value="Tidak">Tidak</option>
                             </select>
-                            @error('surveyAlumniAda') <span class="field-error">{{ $message }}</span> @enderror
+                            @error('surveyAlumniAda')
+                                <span class="field-error">{{ $message }}</span>
+                            @enderror
                         </label>
                     </div>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Etika (Ethics) – Alumni Polinema memiliki etika kerja yang baik dan sesuai di lingkungan kerja.</legend>
+                        <legend class="field-label">Etika (Ethics) – Alumni Polinema memiliki etika kerja yang baik dan
+                            sesuai di lingkungan kerja.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyEtika-{{ $i }}" name="surveyEtika" value="{{ $i }}" wire:model="surveyEtika" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio" id="surveyEtika-{{ $i }}"
+                                    name="surveyEtika" value="{{ $i }}" wire:model="surveyEtika" />
                                 <label class="star-label" for="surveyEtika-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyEtika') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyEtika')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Kepemimpinan (Leadership) – Alumni Polinema menunjukkan jiwa kepemimpinan yang kuat dalam pekerjaan.</legend>
+                        <legend class="field-label">Kepemimpinan (Leadership) – Alumni Polinema menunjukkan jiwa
+                            kepemimpinan yang kuat dalam pekerjaan.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyKepemimpinan-{{ $i }}" name="surveyKepemimpinan" value="{{ $i }}" wire:model="surveyKepemimpinan" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio"
+                                    id="surveyKepemimpinan-{{ $i }}" name="surveyKepemimpinan"
+                                    value="{{ $i }}" wire:model="surveyKepemimpinan" />
                                 <label class="star-label" for="surveyKepemimpinan-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyKepemimpinan') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyKepemimpinan')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Etos Kerja (Work Ethic) – Alumni Polinema menunjukkan etos kerja yang kuat di lingkungan kerja.</legend>
+                        <legend class="field-label">Etos Kerja (Work Ethic) – Alumni Polinema menunjukkan etos kerja
+                            yang kuat di lingkungan kerja.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyEtosKerja-{{ $i }}" name="surveyEtosKerja" value="{{ $i }}" wire:model="surveyEtosKerja" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio" id="surveyEtosKerja-{{ $i }}"
+                                    name="surveyEtosKerja" value="{{ $i }}"
+                                    wire:model="surveyEtosKerja" />
                                 <label class="star-label" for="surveyEtosKerja-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyEtosKerja') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyEtosKerja')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Kemampuan Berkomunikasi (Communication Skill) – Alumni Polinema berkomunikasi dengan baik dan efektif.</legend>
+                        <legend class="field-label">Kemampuan Berkomunikasi (Communication Skill) – Alumni Polinema
+                            berkomunikasi dengan baik dan efektif.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyKomunikasiAlumni-{{ $i }}" name="surveyKomunikasiAlumni" value="{{ $i }}" wire:model="surveyKomunikasiAlumni" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio"
+                                    id="surveyKomunikasiAlumni-{{ $i }}" name="surveyKomunikasiAlumni"
+                                    value="{{ $i }}" wire:model="surveyKomunikasiAlumni" />
                                 <label class="star-label" for="surveyKomunikasiAlumni-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyKomunikasiAlumni') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyKomunikasiAlumni')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Kerjasama Tim (Teamwork) – Alumni Polinema mampu bekerja dalam tim dengan baik.</legend>
+                        <legend class="field-label">Kerjasama Tim (Teamwork) – Alumni Polinema mampu bekerja dalam tim
+                            dengan baik.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyKerjasamaTim-{{ $i }}" name="surveyKerjasamaTim" value="{{ $i }}" wire:model="surveyKerjasamaTim" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio"
+                                    id="surveyKerjasamaTim-{{ $i }}" name="surveyKerjasamaTim"
+                                    value="{{ $i }}" wire:model="surveyKerjasamaTim" />
                                 <label class="star-label" for="surveyKerjasamaTim-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyKerjasamaTim') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyKerjasamaTim')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Keahlian Bidang Ilmu (Technical Skill) – Alumni Polinema memiliki kemampuan teknis yang sesuai bidang ilmu.</legend>
+                        <legend class="field-label">Keahlian Bidang Ilmu (Technical Skill) – Alumni Polinema memiliki
+                            kemampuan teknis yang sesuai bidang ilmu.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyKeahlianBidangIlmu-{{ $i }}" name="surveyKeahlianBidangIlmu" value="{{ $i }}" wire:model="surveyKeahlianBidangIlmu" />
-                                <label class="star-label" for="surveyKeahlianBidangIlmu-{{ $i }}">★</label>
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio"
+                                    id="surveyKeahlianBidangIlmu-{{ $i }}"
+                                    name="surveyKeahlianBidangIlmu" value="{{ $i }}"
+                                    wire:model="surveyKeahlianBidangIlmu" />
+                                <label class="star-label"
+                                    for="surveyKeahlianBidangIlmu-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyKeahlianBidangIlmu') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyKeahlianBidangIlmu')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Keahlian Bidang Ilmu (Technical Skill) – Alumni Polinema menerapkan kemampuan teknis sesuai bidang ilmu kuliah dalam pekerjaan.</legend>
+                        <legend class="field-label">Keahlian Bidang Ilmu (Technical Skill) – Alumni Polinema menerapkan
+                            kemampuan teknis sesuai bidang ilmu kuliah dalam pekerjaan.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyKeahlianBidangIlmuTerapan-{{ $i }}" name="surveyKeahlianBidangIlmuTerapan" value="{{ $i }}" wire:model="surveyKeahlianBidangIlmuTerapan" />
-                                <label class="star-label" for="surveyKeahlianBidangIlmuTerapan-{{ $i }}">★</label>
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio"
+                                    id="surveyKeahlianBidangIlmuTerapan-{{ $i }}"
+                                    name="surveyKeahlianBidangIlmuTerapan" value="{{ $i }}"
+                                    wire:model="surveyKeahlianBidangIlmuTerapan" />
+                                <label class="star-label"
+                                    for="surveyKeahlianBidangIlmuTerapan-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyKeahlianBidangIlmuTerapan') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyKeahlianBidangIlmuTerapan')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Kemampuan Berbahasa Asing (Foreign Language Skill Ability) – Alumni Polinema memiliki keterampilan berbahasa asing yang baik untuk menunjang pekerjaan.</legend>
+                        <legend class="field-label">Kemampuan Berbahasa Asing (Foreign Language Skill Ability) – Alumni
+                            Polinema memiliki keterampilan berbahasa asing yang baik untuk menunjang pekerjaan.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyBahasaAsing-{{ $i }}" name="surveyBahasaAsing" value="{{ $i }}" wire:model="surveyBahasaAsing" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio"
+                                    id="surveyBahasaAsing-{{ $i }}" name="surveyBahasaAsing"
+                                    value="{{ $i }}" wire:model="surveyBahasaAsing" />
                                 <label class="star-label" for="surveyBahasaAsing-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyBahasaAsing') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyBahasaAsing')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Penggunaan Teknologi Informasi (Information Technology Skill Ability) – Alumni Polinema menggunakan teknologi informasi dengan baik untuk menunjang pekerjaan.</legend>
+                        <legend class="field-label">Penggunaan Teknologi Informasi (Information Technology Skill
+                            Ability) – Alumni Polinema menggunakan teknologi informasi dengan baik untuk menunjang
+                            pekerjaan.</legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyTeknologiInformasi-{{ $i }}" name="surveyTeknologiInformasi" value="{{ $i }}" wire:model="surveyTeknologiInformasi" />
-                                <label class="star-label" for="surveyTeknologiInformasi-{{ $i }}">★</label>
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio"
+                                    id="surveyTeknologiInformasi-{{ $i }}"
+                                    name="surveyTeknologiInformasi" value="{{ $i }}"
+                                    wire:model="surveyTeknologiInformasi" />
+                                <label class="star-label"
+                                    for="surveyTeknologiInformasi-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyTeknologiInformasi') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyTeknologiInformasi')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <fieldset class="field-block">
-                        <legend class="field-label">Pengembangan Diri (Self-Development) – Alumni Polinema selalu melakukan pengembangan diri dan menerapkannya untuk meningkatkan kualitas pekerjaan.</legend>
+                        <legend class="field-label">Pengembangan Diri (Self-Development) – Alumni Polinema selalu
+                            melakukan pengembangan diri dan menerapkannya untuk meningkatkan kualitas pekerjaan.
+                        </legend>
                         <div class="rating-group">
-                            @for($i = 5; $i >= 1; $i--)
-                                <input class="rating-input" type="radio" id="surveyPengembanganDiri-{{ $i }}" name="surveyPengembanganDiri" value="{{ $i }}" wire:model="surveyPengembanganDiri" />
+                            @for ($i = 5; $i >= 1; $i--)
+                                <input class="rating-input" type="radio"
+                                    id="surveyPengembanganDiri-{{ $i }}" name="surveyPengembanganDiri"
+                                    value="{{ $i }}" wire:model="surveyPengembanganDiri" />
                                 <label class="star-label" for="surveyPengembanganDiri-{{ $i }}">★</label>
                             @endfor
                         </div>
-                        @error('surveyPengembanganDiri') <span class="field-error">{{ $message }}</span> @enderror
+                        @error('surveyPengembanganDiri')
+                            <span class="field-error">{{ $message }}</span>
+                        @enderror
                     </fieldset>
 
                     <div class="field-block">
                         <label>
                             <span>Saran untuk meningkatkan kerja sama Polinema</span>
-                            <textarea wire:model.defer="surveySaranKerjasama" rows="4" placeholder="Tulis saran Anda untuk pengembangan kerja sama Polinema..."></textarea>
-                            @error('surveySaranKerjasama') <span class="field-error">{{ $message }}</span> @enderror
+                            <textarea wire:model.defer="surveySaranKerjasama" rows="4"
+                                placeholder="Tulis saran Anda untuk pengembangan kerja sama Polinema..."></textarea>
+                            @error('surveySaranKerjasama')
+                                <span class="field-error">{{ $message }}</span>
+                            @enderror
                         </label>
                     </div>
 
                     <div class="field-block">
                         <label>
                             <span>Saran untuk meningkatkan kualitas alumni Polinema</span>
-                            <textarea wire:model.defer="surveySaranAlumni" rows="4" placeholder="Tulis saran Anda untuk peningkatan kualitas alumni Polinema..."></textarea>
-                            @error('surveySaranAlumni') <span class="field-error">{{ $message }}</span> @enderror
+                            <textarea wire:model.defer="surveySaranAlumni" rows="4"
+                                placeholder="Tulis saran Anda untuk peningkatan kualitas alumni Polinema..."></textarea>
+                            @error('surveySaranAlumni')
+                                <span class="field-error">{{ $message }}</span>
+                            @enderror
                         </label>
                     </div>
 
                     <div class="field-block">
                         <label>
-                            <span>Alumni Polinema yang bekerja di instansi/perusahaan Anda berasal dari program studi</span>
+                            <span>Alumni Polinema yang bekerja di instansi/perusahaan Anda berasal dari program
+                                studi</span>
                             <select wire:model.defer="surveyProgramStudiAlumni">
                                 <option value="">Pilih program studi</option>
-                                @foreach($programStudiOptions as $option)
+                                @foreach ($programStudiOptions as $option)
                                     <option value="{{ $option }}">{{ $option }}</option>
                                 @endforeach
                             </select>
-                            @error('surveyProgramStudiAlumni') <span class="field-error">{{ $message }}</span> @enderror
+                            @error('surveyProgramStudiAlumni')
+                                <span class="field-error">{{ $message }}</span>
+                            @enderror
                         </label>
                     </div>
 
-                    <button type="submit" class="btn-submit" wire:loading.attr="disabled" wire:target="submitSurvey">
+                    <button type="submit" class="btn-submit" wire:loading.attr="disabled"
+                        wire:target="submitSurvey">
                         <span wire:loading> Mengirim... </span>
                         <span wire:loading.remove> Kirim Kuisioner </span>
                     </button>
@@ -782,89 +963,522 @@
     @endif
 
     <style>
-        .header-section { text-align: center; margin-bottom: 2rem; }
-        .header-section h2 { font-size: 2.5rem; font-weight: 700; letter-spacing: -1px; color: var(--text-main); margin-bottom: 0.5rem; }
-        .header-section p { font-size: 1.1rem; color: var(--text-muted); max-width: 600px; margin: 0 auto; }
+        .header-section {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
 
-        .tabbed-panel { margin-bottom: 2rem; display: flex; justify-content: center; }
-        .tab-list { display: inline-flex; gap: 0.5rem; background: rgba(255, 255, 255, 0.65); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid rgba(203, 213, 225, 0.7); border-radius: 999px; padding: 0.5rem; }
-        .tab-button { border: none; background: transparent; color: #475569; padding: 0.8rem 1.4rem; border-radius: 999px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; }
-        .tab-button.active { background: var(--primary); color: white; box-shadow: 0 12px 30px rgba(37, 99, 235, 0.18); }
-        .panel-content { display: grid; gap: 1.5rem; }
-        .tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.4rem; margin-left: 0.4rem; border-radius: 999px; background: rgba(148, 163, 184, 0.15); color: inherit; font-size: 0.75rem; font-weight: 700; }
-        .tab-button.active .tab-count { background: rgba(255, 255, 255, 0.2); color: white; }
+        .header-section h2 {
+            font-size: 2.5rem;
+            font-weight: 700;
+            letter-spacing: -1px;
+            color: var(--text-main);
+            margin-bottom: 0.5rem;
+        }
 
-        .info-card, .survey-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 24px; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08); padding: 2rem; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
-        .info-card h3 { margin-bottom: 0.75rem; font-size: 1.5rem; color: var(--text-main); }
-        .info-card p { color: var(--text-muted); line-height: 1.8; }
-        .survey-header { margin-bottom: 1.75rem; }
-        .eyebrow { font-size: 0.8rem; letter-spacing: 0.2em; text-transform: uppercase; color: #2563eb; margin-bottom: 0.75rem; display: inline-block; }
-        .survey-header h3 { font-size: 2rem; margin-bottom: 0.75rem; color: var(--text-main); }
-        .survey-header p { color: var(--text-muted); line-height: 1.8; }
-        .survey-note { font-size: 0.95rem; color: #475569; margin-top: 0.75rem; }
-        .survey-note-small { font-size: 0.9rem; color: #64748b; margin-top: 0.3rem; }
-        .field-note { display: block; color: #475569; font-size: 0.88rem; margin-top: 0.25rem; }
-        .suggestions { margin: 0.5rem 0 0 0; padding: 0.4rem 0; list-style: none; display: flex; flex-direction: column; gap: 0.25rem; }
-        .suggestions li button { background: transparent; border: 1px solid rgba(148,163,184,0.25); padding: 0.45rem 0.6rem; border-radius: 10px; cursor: pointer; text-align: left; width: 100%; color: var(--text-main); }
-        .alert-success { background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.25); color: #047857; padding: 1rem 1.2rem; border-radius: 16px; margin-bottom: 1.5rem; font-weight: 600; }
-        .alert-admin { margin-bottom: 1rem; }
+        .header-section p {
+            font-size: 1.1rem;
+            color: var(--text-muted);
+            max-width: 600px;
+            margin: 0 auto;
+        }
 
-        .survey-form { display: grid; gap: 1.5rem; max-width: 1040px; margin: 0 auto; padding: 0.5rem 0; }
-        .field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
-        .field-grid label, .field-block { display: grid; gap: 0.55rem; padding: 1rem 1.1rem; border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 18px; background: rgba(255, 255, 255, 0.98); }
-        .field-grid label { min-height: 4.5rem; }
-        .field-block { padding: 1.2rem 1.25rem; }
-        .field-error { display: block; margin-top: 0.25rem; color: #b91c1c; font-size: 0.9rem; }
-        .btn-submit { width: fit-content; background: var(--primary); color: white; border: none; padding: 1rem 1.75rem; border-radius: 16px; font-weight: 700; cursor: pointer; transition: transform 0.2s ease, box-shadow 0.2s ease; align-self: flex-start; margin-top: 0.5rem; }
-        .field-label, label span { font-weight: 600; color: var(--text-main); }
+        .tabbed-panel {
+            margin-bottom: 2rem;
+            display: flex;
+            justify-content: center;
+        }
 
-        input[type="text"], input[type="email"], select, textarea { width: 100%; border: 1px solid rgba(148, 163, 184, 0.4); border-radius: 16px; padding: 1rem 1.1rem; background: rgba(255, 255, 255, 0.9); color: var(--text-main); font-size: 0.95rem; transition: border-color 0.2s ease, box-shadow 0.2s ease; }
-        select { appearance: none; -webkit-appearance: none; -moz-appearance: none; }
-        input[type="text"]:focus, input[type="email"]:focus, select:focus, textarea:focus { outline: none; border-color: rgba(37, 99, 235, 0.7); box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12); }
-        textarea { min-height: 160px; resize: vertical; }
+        .tab-list {
+            display: inline-flex;
+            gap: 0.5rem;
+            background: rgba(255, 255, 255, 0.65);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(203, 213, 225, 0.7);
+            border-radius: 999px;
+            padding: 0.5rem;
+        }
 
-        .rating-group { display: flex; flex-direction: row-reverse; justify-content: flex-start; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
-        .rating-input { display: none; }
-        .star-label { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; position: relative; width: 2.6rem; height: 2.6rem; font-size: 2rem; color: rgba(148, 163, 184, 0.9); transition: color 0.2s ease, transform 0.2s ease; }
-        .rating-input:checked + .star-label, .rating-input:checked + .star-label ~ .star-label, .star-label:hover, .star-label:hover ~ .star-label { color: #f59e0b; transform: translateY(-2px); }
-        .btn-submit:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(37, 99, 235, 0.18); }
+        .tab-button {
+            border: none;
+            background: transparent;
+            color: #475569;
+            padding: 0.8rem 1.4rem;
+            border-radius: 999px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
 
-        .table-container { width: 100%; overflow-x: auto; background: var(--card-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--card-border); border-radius: 16px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05); padding: 1px; animation: fadeIn 0.4s ease-out; }
-        .table-toolbar { padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--card-border); display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: rgba(255, 255, 255, 0.5); border-top-left-radius: 16px; border-top-right-radius: 16px; }
-        .search-box { position: relative; width: 300px; min-width: 0; flex: 1; max-width: 100%; }
-        .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--text-muted); }
-        .search-input { width: 100%; padding: 0.65rem 1rem 0.65rem 2.5rem; border-radius: 99px; border: 1px solid #cbd5e1; background: white; font-size: 0.95rem; color: var(--text-main); outline: none; transition: all 0.2s; }
-        .search-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
+        .tab-button.active {
+            background: var(--primary);
+            color: white;
+            box-shadow: 0 12px 30px rgba(37, 99, 235, 0.18);
+        }
 
-        .glass-table { width: 100%; border-collapse: collapse; text-align: left; }
-        .glass-table th { background: rgba(248, 250, 252, 0.8); padding: 1.25rem 1.5rem; font-weight: 600; color: var(--text-main); font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--card-border); }
-        .glass-table th:first-child { border-top-left-radius: 16px; }
-        .glass-table th:last-child { border-top-right-radius: 16px; }
-        .glass-table td { padding: 1.25rem 1.5rem; border-bottom: 1px solid rgba(226, 232, 240, 0.5); color: var(--text-muted); font-size: 0.95rem; vertical-align: middle; }
-        .glass-table tbody tr:last-child td { border-bottom: none; }
-        .glass-table tbody tr:hover td { background: rgba(255, 255, 255, 0.5); }
-        .glass-table td.contact-hidden { color: var(--text-muted); opacity: 0.5; text-decoration: line-through; font-style: italic; }
-        .mitra-name-cell { display: flex; align-items: center; gap: 12px; color: var(--text-main); }
-        .country-cell { display: flex; align-items: center; gap: 6px; }
-        .badge-kategori { background: rgba(59, 130, 246, 0.1); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.2); }
-        .empty-state-small { display: flex; flex-direction: column; align-items: center; color: var(--text-muted); gap: 8px; }
-        .empty-icon-small { width: 32px; height: 32px; color: #cbd5e1; }
-        .font-semibold { font-weight: 600; }
-        .text-center { text-align: center; }
-        .py-8 { padding-top: 2rem; padding-bottom: 2rem; }
-        .pagination-container { padding: 1rem 1.5rem; border-top: 1px solid var(--card-border); background: rgba(255, 255, 255, 0.3); }
-        .pagination-container nav svg { width: 1.25rem; height: 1.25rem; }
-        .pagination-container .flex { display: flex; }
-        .pagination-container .items-center { align-items: center; }
-        .pagination-container .justify-between { justify-content: space-between; }
-        .pagination-container .hidden { display: none; }
-        .pagination-container .text-sm { font-size: 0.875rem; }
+        .panel-content {
+            display: grid;
+            gap: 1.5rem;
+        }
+
+        .tab-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 1.5rem;
+            height: 1.5rem;
+            padding: 0 0.4rem;
+            margin-left: 0.4rem;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.15);
+            color: inherit;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
+
+        .tab-button.active .tab-count {
+            background: rgba(255, 255, 255, 0.2);
+            color: white;
+        }
+
+        .info-card,
+        .survey-card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 24px;
+            box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08);
+            padding: 2rem;
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+        }
+
+        .info-card h3 {
+            margin-bottom: 0.75rem;
+            font-size: 1.5rem;
+            color: var(--text-main);
+        }
+
+        .info-card p {
+            color: var(--text-muted);
+            line-height: 1.8;
+        }
+
+        .survey-header {
+            margin-bottom: 1.75rem;
+        }
+
+        .eyebrow {
+            font-size: 0.8rem;
+            letter-spacing: 0.2em;
+            text-transform: uppercase;
+            color: #2563eb;
+            margin-bottom: 0.75rem;
+            display: inline-block;
+        }
+
+        .survey-header h3 {
+            font-size: 2rem;
+            margin-bottom: 0.75rem;
+            color: var(--text-main);
+        }
+
+        .survey-header p {
+            color: var(--text-muted);
+            line-height: 1.8;
+        }
+
+        .survey-note {
+            font-size: 0.95rem;
+            color: #475569;
+            margin-top: 0.75rem;
+        }
+
+        .survey-note-small {
+            font-size: 0.9rem;
+            color: #64748b;
+            margin-top: 0.3rem;
+        }
+
+        .field-note {
+            display: block;
+            color: #475569;
+            font-size: 0.88rem;
+            margin-top: 0.25rem;
+        }
+
+        .suggestions {
+            margin: 0.5rem 0 0 0;
+            padding: 0.4rem 0;
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .suggestions li button {
+            background: transparent;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            padding: 0.45rem 0.6rem;
+            border-radius: 10px;
+            cursor: pointer;
+            text-align: left;
+            width: 100%;
+            color: var(--text-main);
+        }
+
+        .alert-success {
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.25);
+            color: #047857;
+            padding: 1rem 1.2rem;
+            border-radius: 16px;
+            margin-bottom: 1.5rem;
+            font-weight: 600;
+        }
+
+        .alert-admin {
+            margin-bottom: 1rem;
+        }
+
+        .survey-form {
+            display: grid;
+            gap: 1.5rem;
+            max-width: 1040px;
+            margin: 0 auto;
+            padding: 0.5rem 0;
+        }
+
+        .field-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 1rem;
+        }
+
+        .field-grid label,
+        .field-block {
+            display: grid;
+            gap: 0.55rem;
+            padding: 1rem 1.1rem;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 18px;
+            background: rgba(255, 255, 255, 0.98);
+        }
+
+        .field-grid label {
+            min-height: 4.5rem;
+        }
+
+        .field-block {
+            padding: 1.2rem 1.25rem;
+        }
+
+        .field-error {
+            display: block;
+            margin-top: 0.25rem;
+            color: #b91c1c;
+            font-size: 0.9rem;
+        }
+
+        .btn-submit {
+            width: fit-content;
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 1rem 1.75rem;
+            border-radius: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            align-self: flex-start;
+            margin-top: 0.5rem;
+        }
+
+        .field-label,
+        label span {
+            font-weight: 600;
+            color: var(--text-main);
+        }
+
+        input[type="text"],
+        input[type="email"],
+        select,
+        textarea {
+            width: 100%;
+            border: 1px solid rgba(148, 163, 184, 0.4);
+            border-radius: 16px;
+            padding: 1rem 1.1rem;
+            background: rgba(255, 255, 255, 0.9);
+            color: var(--text-main);
+            font-size: 0.95rem;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        select {
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+        }
+
+        input[type="text"]:focus,
+        input[type="email"]:focus,
+        select:focus,
+        textarea:focus {
+            outline: none;
+            border-color: rgba(37, 99, 235, 0.7);
+            box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.12);
+        }
+
+        textarea {
+            min-height: 160px;
+            resize: vertical;
+        }
+
+        .rating-group {
+            display: flex;
+            flex-direction: row-reverse;
+            justify-content: flex-start;
+            gap: 0.5rem;
+            align-items: center;
+            margin-top: 0.5rem;
+        }
+
+        .rating-input {
+            display: none;
+        }
+
+        .star-label {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            position: relative;
+            width: 2.6rem;
+            height: 2.6rem;
+            font-size: 2rem;
+            color: rgba(148, 163, 184, 0.9);
+            transition: color 0.2s ease, transform 0.2s ease;
+        }
+
+        .rating-input:checked+.star-label,
+        .rating-input:checked+.star-label~.star-label,
+        .star-label:hover,
+        .star-label:hover~.star-label {
+            color: #f59e0b;
+            transform: translateY(-2px);
+        }
+
+        .btn-submit:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 14px 30px rgba(37, 99, 235, 0.18);
+        }
+
+        .table-container {
+            width: 100%;
+            overflow-x: auto;
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
+            padding: 1px;
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        .table-toolbar {
+            padding: 1.25rem 1.5rem;
+            border-bottom: 1px solid var(--card-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            background: rgba(255, 255, 255, 0.5);
+            border-top-left-radius: 16px;
+            border-top-right-radius: 16px;
+        }
+
+        .search-box {
+            position: relative;
+            width: 300px;
+            min-width: 0;
+            flex: 1;
+            max-width: 100%;
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 18px;
+            height: 18px;
+            color: var(--text-muted);
+            pointer-events: none;
+        }
+
+        .search-box input.search-input {
+            width: 100%;
+            padding: 0.62rem 1rem 0.62rem 2.75rem;
+            border-radius: 99px;
+            border: 1px solid #cbd5e1;
+            background: white;
+            font-size: 0.92rem;
+            color: var(--text-main);
+            outline: none;
+            transition: all 0.2s;
+        }
+
+        .search-box input.search-input:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+        }
+
+        .glass-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+
+        .glass-table th {
+            background: rgba(248, 250, 252, 0.8);
+            padding: 1.25rem 1.5rem;
+            font-weight: 600;
+            color: var(--text-main);
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .glass-table th:first-child {
+            border-top-left-radius: 16px;
+        }
+
+        .glass-table th:last-child {
+            border-top-right-radius: 16px;
+        }
+
+        .glass-table td {
+            padding: 1.25rem 1.5rem;
+            border-bottom: 1px solid rgba(226, 232, 240, 0.5);
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            vertical-align: middle;
+        }
+
+        .glass-table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .glass-table tbody tr:hover td {
+            background: rgba(255, 255, 255, 0.5);
+        }
+
+        .glass-table td.contact-hidden {
+            color: var(--text-muted);
+            opacity: 0.5;
+            text-decoration: line-through;
+            font-style: italic;
+        }
+
+        .mitra-name-cell {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: var(--text-main);
+        }
+
+        .country-cell {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .badge-kategori {
+            background: rgba(59, 130, 246, 0.1);
+            color: #2563eb;
+            border: 1px solid rgba(59, 130, 246, 0.2);
+        }
+
+        .empty-state-small {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: var(--text-muted);
+            gap: 8px;
+        }
+
+        .empty-icon-small {
+            width: 32px;
+            height: 32px;
+            color: #cbd5e1;
+        }
+
+        .font-semibold {
+            font-weight: 600;
+        }
+
+        .text-center {
+            text-align: center;
+        }
+
+        .py-8 {
+            padding-top: 2rem;
+            padding-bottom: 2rem;
+        }
+
+        .pagination-container {
+            padding: 1rem 1.5rem;
+            border-top: 1px solid var(--card-border);
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .pagination-container nav svg {
+            width: 1.25rem;
+            height: 1.25rem;
+        }
+
+        .pagination-container .flex {
+            display: flex;
+        }
+
+        .pagination-container .items-center {
+            align-items: center;
+        }
+
+        .pagination-container .justify-between {
+            justify-content: space-between;
+        }
+
+        .pagination-container .hidden {
+            display: none;
+        }
+
+        .pagination-container .text-sm {
+            font-size: 0.875rem;
+        }
+
         @media (min-width: 640px) {
-            .pagination-container .sm\:hidden { display: none; }
-            .pagination-container .sm\:flex { display: flex; }
-            .pagination-container .sm\:flex-1 { flex: 1 1 0%; }
-            .pagination-container .sm\:items-center { align-items: center; }
-            .pagination-container .sm\:justify-between { justify-content: space-between; }
+            .pagination-container .sm\:hidden {
+                display: none;
+            }
+
+            .pagination-container .sm\:flex {
+                display: flex;
+            }
+
+            .pagination-container .sm\:flex-1 {
+                flex: 1 1 0%;
+            }
+
+            .pagination-container .sm\:items-center {
+                align-items: center;
+            }
+
+            .pagination-container .sm\:justify-between {
+                justify-content: space-between;
+            }
         }
 
         .mitra-top-toolbar { flex-wrap: wrap; gap: 0.85rem; }
@@ -876,25 +1490,205 @@
         .admin-contact-pill:hover { border-color: var(--primary); background: white; }
         .admin-contact-pill input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--primary); cursor: pointer; margin: 0; }
 
-        .cs-filter-bar { background: var(--card-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--card-border); border-radius: 16px; padding: 1rem 1.5rem; margin-bottom: 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; flex-wrap: wrap; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05); }
-        .cs-filter-fields { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; flex: 1; }
-        .cs-filter-group { display: flex; align-items: center; gap: 0.5rem; }
-        .cs-filter-label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; font-weight: 600; color: var(--text-muted); white-space: nowrap; }
-        .cs-icon { width: 16px; height: 16px; color: var(--primary); }
-        .cs-filter-select, .cs-filter-date { padding: 0.5rem 0.85rem !important; border-radius: 10px !important; border: 1px solid #cbd5e1 !important; background: white !important; font-size: 0.9rem !important; color: var(--text-main) !important; outline: none !important; transition: all 0.2s ease !important; min-height: unset !important; height: 38px; }
-        .cs-filter-select:focus, .cs-filter-date:focus { border-color: var(--primary) !important; box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important; }
-        .cs-filter-multiple { height: auto; min-width: 180px; }
-        .cs-filter-multiple-group { align-items: flex-start; }
-        .cs-btn-reset { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 1rem; border-radius: 10px; border: 1px solid rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.08); color: #dc2626; font-size: 0.85rem; font-weight: 600; cursor: pointer; transition: all 0.2s ease; white-space: nowrap; }
-        .cs-btn-reset:hover { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.5); transform: translateY(-1px); }
-        .cs-btn-reset .cs-icon { color: #dc2626; }
+        .admin-toolbar-info {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+            flex: 1;
+            min-width: 240px;
+        }
+
+        .admin-shield-icon {
+            width: 26px;
+            height: 26px;
+            color: #4f46e5;
+            flex-shrink: 0;
+        }
+
+        .admin-toolbar-title {
+            font-weight: 700;
+            font-size: 0.95rem;
+            color: var(--text-main);
+            letter-spacing: -0.2px;
+        }
+
+        .admin-toolbar-subtitle {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+            line-height: 1.4;
+        }
+
+        .admin-toolbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .admin-master-checkbox {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.6rem;
+            padding: 0.55rem 0.9rem;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.75);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            cursor: pointer;
+            user-select: none;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+
+        .admin-master-checkbox:hover {
+            background: rgba(255, 255, 255, 0.95);
+            border-color: rgba(99, 102, 241, 0.55);
+        }
+
+        .admin-master-checkbox input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            accent-color: #4f46e5;
+            cursor: pointer;
+            margin: 0;
+        }
+
+        .admin-master-label {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-main);
+            white-space: nowrap;
+        }
+
+        .cs-filter-bar {
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 1rem 1.5rem;
+            margin-bottom: 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1.25rem;
+            flex-wrap: wrap;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
+        }
+
+        .cs-filter-fields {
+            display: flex;
+            align-items: center;
+            gap: 1.25rem;
+            flex-wrap: wrap;
+            flex: 1;
+        }
+
+        .cs-filter-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .cs-filter-label {
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            white-space: nowrap;
+        }
+
+        .cs-icon {
+            width: 16px;
+            height: 16px;
+            color: var(--primary);
+        }
+
+        .cs-filter-select,
+        .cs-filter-date {
+            padding: 0.5rem 0.85rem !important;
+            border-radius: 10px !important;
+            border: 1px solid #cbd5e1 !important;
+            background: white !important;
+            font-size: 0.9rem !important;
+            color: var(--text-main) !important;
+            outline: none !important;
+            transition: all 0.2s ease !important;
+            min-height: unset !important;
+            height: 38px;
+        }
+
+        .cs-filter-select:focus,
+        .cs-filter-date:focus {
+            border-color: var(--primary) !important;
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1) !important;
+        }
+
+        .cs-filter-multiple {
+            height: auto;
+            min-width: 180px;
+        }
+
+        .cs-filter-multiple-group {
+            align-items: flex-start;
+        }
+
+        .cs-btn-reset {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.5rem 1rem;
+            border-radius: 10px;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            background: rgba(239, 68, 68, 0.08);
+            color: #dc2626;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+        }
+
+        .cs-btn-reset:hover {
+            background: rgba(239, 68, 68, 0.16);
+            border-color: rgba(239, 68, 68, 0.5);
+            transform: translateY(-1px);
+        }
+
+        .cs-btn-reset .cs-icon {
+            color: #dc2626;
+        }
+
         @media (max-width: 768px) {
-            .table-toolbar { padding: 1rem; }
-            .cs-filter-bar { flex-direction: column; align-items: stretch; }
-            .cs-filter-fields { flex-direction: column; align-items: stretch; }
-            .cs-filter-group { flex-direction: column; align-items: flex-start; width: 100%; }
-            .cs-filter-select, .cs-filter-date { width: 100% !important; }
-            .cs-btn-reset { justify-content: center; }
+            .table-toolbar {
+                padding: 1rem;
+            }
+
+            .cs-filter-bar {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .cs-filter-fields {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .cs-filter-group {
+                flex-direction: column;
+                align-items: flex-start;
+                width: 100%;
+            }
+
+            .cs-filter-select,
+            .cs-filter-date {
+                width: 100% !important;
+            }
+
+            .cs-btn-reset {
+                justify-content: center;
+            }
         }
 
         /* ================================================================ */
@@ -942,26 +1736,153 @@
             .filter-chip > span { max-width: 160px; }
         }
 
-        .grid-container { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 2rem; }
-        .glass-card { background: var(--card-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--card-border); border-radius: 16px; padding: 1.5rem; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); display: flex; flex-direction: column; height: 100%; }
-        .glass-card:hover { transform: translateY(-5px); box-shadow: 0 20px 30px -10px rgba(0, 0, 0, 0.1); border-color: rgba(255, 255, 255, 0.8); }
-        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
-        .badge { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
-        .badge-dn { background: rgba(16, 185, 129, 0.1); color: #059669; border: 1px solid rgba(16, 185, 129, 0.2); }
-        .badge-ln { background: rgba(245, 158, 11, 0.1); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.2); }
-        .date { font-size: 0.875rem; color: var(--text-muted); font-weight: 500; }
-        .title { font-size: 1.25rem; font-weight: 700; line-height: 1.4; margin-bottom: 1.5rem; color: var(--text-main); flex: 1; }
-        .mitra-info { display: flex; align-items: flex-start; gap: 12px; padding: 1rem; background: rgba(248, 250, 252, 0.5); border-radius: 12px; margin-bottom: 1.5rem; }
-        .mitra-name { font-weight: 600; color: var(--text-main); font-size: 0.95rem; margin-bottom: 2px; }
-        .mitra-country { font-size: 0.8rem; color: var(--text-muted); }
-        .card-footer { margin-top: auto; }
-        .btn-primary { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; background: var(--primary); color: white; text-decoration: none; padding: 0.75rem; border-radius: 10px; font-weight: 600; font-size: 0.95rem; transition: background 0.2s; }
-        .btn-primary:hover { background: var(--primary-hover); }
-        .empty-state { grid-column: 1 / -1; text-align: center; padding: 4rem 2rem; background: var(--card-bg); border-radius: 16px; border: 1px dashed #cbd5e1; }
-        .empty-icon { width: 48px; height: 48px; color: #94a3b8; margin: 0 auto 1rem; }
-        .icon-sm { width: 14px; height: 14px; }
-        .icon-md { width: 20px; height: 20px; }
-        .text-muted { color: var(--text-muted); }
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            gap: 2rem;
+        }
+
+        .glass-card {
+            background: var(--card-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .glass-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 30px -10px rgba(0, 0, 0, 0.1);
+            border-color: rgba(255, 255, 255, 0.8);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .badge-dn {
+            background: rgba(16, 185, 129, 0.1);
+            color: #059669;
+            border: 1px solid rgba(16, 185, 129, 0.2);
+        }
+
+        .badge-ln {
+            background: rgba(245, 158, 11, 0.1);
+            color: #d97706;
+            border: 1px solid rgba(245, 158, 11, 0.2);
+        }
+
+        .date {
+            font-size: 0.875rem;
+            color: var(--text-muted);
+            font-weight: 500;
+        }
+
+        .title {
+            font-size: 1.25rem;
+            font-weight: 700;
+            line-height: 1.4;
+            margin-bottom: 1.5rem;
+            color: var(--text-main);
+            flex: 1;
+        }
+
+        .mitra-info {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 1rem;
+            background: rgba(248, 250, 252, 0.5);
+            border-radius: 12px;
+            margin-bottom: 1.5rem;
+        }
+
+        .mitra-name {
+            font-weight: 600;
+            color: var(--text-main);
+            font-size: 0.95rem;
+            margin-bottom: 2px;
+        }
+
+        .mitra-country {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+
+        .card-footer {
+            margin-top: auto;
+        }
+
+        .btn-primary {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            background: var(--primary);
+            color: white;
+            text-decoration: none;
+            padding: 0.75rem;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 0.95rem;
+            transition: background 0.2s;
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-hover);
+        }
+
+        .empty-state {
+            grid-column: 1 / -1;
+            text-align: center;
+            padding: 4rem 2rem;
+            background: var(--card-bg);
+            border-radius: 16px;
+            border: 1px dashed #cbd5e1;
+        }
+
+        .empty-icon {
+            width: 48px;
+            height: 48px;
+            color: #94a3b8;
+            margin: 0 auto 1rem;
+        }
+
+        .icon-sm {
+            width: 14px;
+            height: 14px;
+        }
+
+        .icon-md {
+            width: 20px;
+            height: 20px;
+        }
+
+        .text-muted {
+            color: var(--text-muted);
+        }
 
         .dark .tab-list, .dark .table-toolbar { background: rgba(15, 23, 42, 0.72); border-color: rgba(148, 163, 184, 0.2); }
         .dark .tab-button:not(.active), .dark .survey-note, .dark .field-note { color: #cbd5e1; }
