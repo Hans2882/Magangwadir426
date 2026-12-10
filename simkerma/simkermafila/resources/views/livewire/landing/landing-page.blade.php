@@ -303,40 +303,34 @@
                         <div class="admin-contact-group" title="Atur visibilitas kolom Telepon, Email, dan Alamat">
                             <span class="admin-contact-group-label">Kontak:</span>
                             <label class="admin-contact-pill" for="showContactForMahasiswa">
-                                <input
-                                    type="checkbox"
-                                    id="showContactForMahasiswa"
-                                    wire:model.live="showContactForMahasiswa"
-                                    wire:loading.attr="disabled"
-                                >
+                                <input type="checkbox" id="showContactForMahasiswa"
+                                    wire:model.live="showContactForMahasiswa" wire:loading.attr="disabled">
                                 <span>Mahasiswa</span>
                             </label>
                             <label class="admin-contact-pill" for="showContactForDosen">
-                                <input
-                                    type="checkbox"
-                                    id="showContactForDosen"
-                                    wire:model.live="showContactForDosen"
-                                    wire:loading.attr="disabled"
-                                >
+                                <input type="checkbox" id="showContactForDosen" wire:model.live="showContactForDosen"
+                                    wire:loading.attr="disabled">
                                 <span>Dosen</span>
                             </label>
                         </div>
                     @endif
 
-                    @if($activeMitraFilterCount > 0)
+                    @if ($activeMitraFilterCount > 0)
                         <button type="button" wire:click="resetMitraFilters" class="btn-filter-reset">
                             <i data-lucide="rotate-ccw" class="cs-icon"></i>
                             <span>Reset</span>
                         </button>
                     @endif
 
-                    <button type="button" @click="advanced = !advanced" class="btn-filter-advanced" :class="advanced ? 'is-open' : ''">
+                    <button type="button" @click="advanced = !advanced" class="btn-filter-advanced"
+                        :class="advanced ? 'is-open' : ''">
                         <i data-lucide="sliders-horizontal" class="cs-icon"></i>
                         <span>Jurusan &amp; Prodi</span>
-                        @if(count($mitraJurusans) + count($mitraProdis) > 0)
+                        @if (count($mitraJurusans) + count($mitraProdis) > 0)
                             <span class="mitra-active-badge">{{ count($mitraJurusans) + count($mitraProdis) }}</span>
                         @endif
-                        <i data-lucide="chevron-down" class="cs-icon chevron-icon" :class="advanced ? 'rotate' : ''"></i>
+                        <i data-lucide="chevron-down" class="cs-icon chevron-icon"
+                            :class="advanced ? 'rotate' : ''"></i>
                     </button>
                 </div>
             </div>
@@ -1481,14 +1475,66 @@
             }
         }
 
-        .mitra-top-toolbar { flex-wrap: wrap; gap: 0.85rem; }
-        .mitra-top-toolbar .search-box { max-width: 340px; flex: 1 1 240px; }
-        .mitra-toolbar-right { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-        .admin-contact-group { display: inline-flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
-        .admin-contact-group-label { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); margin-right: 0.1rem; }
-        .admin-contact-pill { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.44rem 0.72rem; border-radius: 10px; background: rgba(255, 255, 255, 0.85); border: 1px solid rgba(203, 213, 225, 0.9); font-size: 0.82rem; font-weight: 600; color: var(--text-main); cursor: pointer; user-select: none; white-space: nowrap; transition: border-color 0.15s ease, background 0.15s ease; }
-        .admin-contact-pill:hover { border-color: var(--primary); background: white; }
-        .admin-contact-pill input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--primary); cursor: pointer; margin: 0; }
+        .mitra-top-toolbar {
+            flex-wrap: wrap;
+            gap: 0.85rem;
+        }
+
+        .mitra-top-toolbar .search-box {
+            max-width: 340px;
+            flex: 1 1 240px;
+        }
+
+        .mitra-toolbar-right {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+        }
+
+        .admin-contact-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            flex-wrap: wrap;
+        }
+
+        .admin-contact-group-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-right: 0.1rem;
+        }
+
+        .admin-contact-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.44rem 0.72rem;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px solid rgba(203, 213, 225, 0.9);
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: var(--text-main);
+            cursor: pointer;
+            user-select: none;
+            white-space: nowrap;
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+
+        .admin-contact-pill:hover {
+            border-color: var(--primary);
+            background: white;
+        }
+
+        .admin-contact-pill input[type="checkbox"] {
+            width: 14px;
+            height: 14px;
+            accent-color: var(--primary);
+            cursor: pointer;
+            margin: 0;
+        }
 
         .admin-toolbar-info {
             display: flex;
@@ -1694,46 +1740,285 @@
         /* ================================================================ */
         /* MITRA FILTER STRIP                                               */
         /* ================================================================ */
-        .mitra-filter-strip { padding: 1rem 1.5rem 1.15rem; background: rgba(248, 250, 252, 0.45); border-bottom: 1px solid var(--card-border); }
-        .mitra-active-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.4rem; background: rgba(37, 99, 235, 0.12); color: var(--primary); border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
-        .btn-filter-reset, .btn-filter-advanced { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.46rem 0.85rem; border-radius: 10px; font-size: 0.82rem; font-weight: 600; cursor: pointer; border: 1px solid transparent; transition: all 0.18s ease; white-space: nowrap; font-family: inherit; }
-        .btn-filter-reset { background: rgba(239, 68, 68, 0.08); color: #dc2626; border-color: rgba(239, 68, 68, 0.25); }
-        .btn-filter-reset:hover { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); }
-        .btn-filter-reset .cs-icon { color: #dc2626; }
-        .btn-filter-advanced { background: white; color: var(--text-main); border-color: rgba(203, 213, 225, 0.9); }
-        .btn-filter-advanced:hover, .btn-filter-advanced.is-open { border-color: var(--primary); color: var(--primary); background: rgba(37, 99, 235, 0.05); }
-        .btn-filter-advanced .chevron-icon { transition: transform 0.2s ease; }
-        .btn-filter-advanced .chevron-icon.rotate { transform: rotate(180deg); }
-        .mitra-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.85rem; }
-        .mitra-filter-field { display: flex; flex-direction: column; gap: 0.35rem; }
-        .mitra-filter-label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); }
-        .mitra-filter-field select { width: 100%; padding: 0.52rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 10px; background: white; font-size: 0.86rem; color: var(--text-main); cursor: pointer; transition: border-color 0.18s ease, box-shadow 0.18s ease; font-family: inherit; appearance: auto; -webkit-appearance: auto; -moz-appearance: auto; }
-        .mitra-filter-field select:hover { border-color: rgba(37, 99, 235, 0.4); }
-        .mitra-filter-field select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
-        .mitra-filter-advanced { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--card-border); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
-        .checkbox-grid { display: flex; flex-wrap: wrap; gap: 0.4rem; max-height: 185px; overflow-y: auto; padding: 0.65rem; background: rgba(255, 255, 255, 0.75); border: 1px solid rgba(203, 213, 225, 0.7); border-radius: 10px; }
-        .checkbox-grid::-webkit-scrollbar { width: 6px; }
-        .checkbox-grid::-webkit-scrollbar-track { background: transparent; }
-        .checkbox-grid::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.5); border-radius: 3px; }
-        .checkbox-grid::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.7); }
-        .checkbox-chip { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.32rem 0.68rem; border: 1px solid rgba(203, 213, 225, 0.9); border-radius: 999px; background: white; cursor: pointer; font-size: 0.8rem; color: var(--text-main); transition: all 0.15s ease; user-select: none; line-height: 1.2; }
-        .checkbox-chip:hover { border-color: rgba(37, 99, 235, 0.4); background: rgba(37, 99, 235, 0.03); }
-        .checkbox-chip input[type="checkbox"] { width: 13px; height: 13px; margin: 0; cursor: pointer; accent-color: var(--primary); flex-shrink: 0; }
-        .checkbox-chip:has(input:checked) { background: rgba(37, 99, 235, 0.1); border-color: var(--primary); color: var(--primary); font-weight: 600; }
-        .checkbox-empty { font-size: 0.82rem; color: var(--text-muted); font-style: italic; padding: 0.3rem 0.2rem; }
-        .mitra-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-top: 0.85rem; }
-        .filter-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.26rem 0.45rem 0.26rem 0.68rem; background: rgba(37, 99, 235, 0.08); color: var(--primary); border: 1px solid rgba(37, 99, 235, 0.2); border-radius: 999px; font-size: 0.76rem; font-weight: 600; max-width: 100%; }
-        .filter-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
-        .filter-chip button { background: transparent; border: none; padding: 0.15rem; margin: 0; cursor: pointer; color: inherit; display: inline-flex; align-items: center; justify-content: center; opacity: 0.7; transition: opacity 0.15s, background 0.15s; border-radius: 999px; line-height: 0; }
-        .filter-chip button:hover { opacity: 1; background: rgba(37, 99, 235, 0.15); }
-        .filter-chip button i { width: 12px; height: 12px; }
-        [x-cloak] { display: none !important; }
+        .mitra-filter-strip {
+            padding: 1rem 1.5rem 1.15rem;
+            background: rgba(248, 250, 252, 0.45);
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        .mitra-active-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 1.25rem;
+            height: 1.25rem;
+            padding: 0 0.4rem;
+            background: rgba(37, 99, 235, 0.12);
+            color: var(--primary);
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+        }
+
+        .btn-filter-reset,
+        .btn-filter-advanced {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.46rem 0.85rem;
+            border-radius: 10px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: all 0.18s ease;
+            white-space: nowrap;
+            font-family: inherit;
+        }
+
+        .btn-filter-reset {
+            background: rgba(239, 68, 68, 0.08);
+            color: #dc2626;
+            border-color: rgba(239, 68, 68, 0.25);
+        }
+
+        .btn-filter-reset:hover {
+            background: rgba(239, 68, 68, 0.15);
+            border-color: rgba(239, 68, 68, 0.4);
+        }
+
+        .btn-filter-reset .cs-icon {
+            color: #dc2626;
+        }
+
+        .btn-filter-advanced {
+            background: white;
+            color: var(--text-main);
+            border-color: rgba(203, 213, 225, 0.9);
+        }
+
+        .btn-filter-advanced:hover,
+        .btn-filter-advanced.is-open {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: rgba(37, 99, 235, 0.05);
+        }
+
+        .btn-filter-advanced .chevron-icon {
+            transition: transform 0.2s ease;
+        }
+
+        .btn-filter-advanced .chevron-icon.rotate {
+            transform: rotate(180deg);
+        }
+
+        .mitra-filter-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 0.85rem;
+        }
+
+        .mitra-filter-field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .mitra-filter-label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .mitra-filter-field select {
+            width: 100%;
+            padding: 0.52rem 0.8rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            background: white;
+            font-size: 0.86rem;
+            color: var(--text-main);
+            cursor: pointer;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
+            font-family: inherit;
+            appearance: auto;
+            -webkit-appearance: auto;
+            -moz-appearance: auto;
+        }
+
+        .mitra-filter-field select:hover {
+            border-color: rgba(37, 99, 235, 0.4);
+        }
+
+        .mitra-filter-field select:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+        }
+
+        .mitra-filter-advanced {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid var(--card-border);
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1rem;
+        }
+
+        .checkbox-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            max-height: 185px;
+            overflow-y: auto;
+            padding: 0.65rem;
+            background: rgba(255, 255, 255, 0.75);
+            border: 1px solid rgba(203, 213, 225, 0.7);
+            border-radius: 10px;
+        }
+
+        .checkbox-grid::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .checkbox-grid::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .checkbox-grid::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.5);
+            border-radius: 3px;
+        }
+
+        .checkbox-grid::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 116, 139, 0.7);
+        }
+
+        .checkbox-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.32rem 0.68rem;
+            border: 1px solid rgba(203, 213, 225, 0.9);
+            border-radius: 999px;
+            background: white;
+            cursor: pointer;
+            font-size: 0.8rem;
+            color: var(--text-main);
+            transition: all 0.15s ease;
+            user-select: none;
+            line-height: 1.2;
+        }
+
+        .checkbox-chip:hover {
+            border-color: rgba(37, 99, 235, 0.4);
+            background: rgba(37, 99, 235, 0.03);
+        }
+
+        .checkbox-chip input[type="checkbox"] {
+            width: 13px;
+            height: 13px;
+            margin: 0;
+            cursor: pointer;
+            accent-color: var(--primary);
+            flex-shrink: 0;
+        }
+
+        .checkbox-chip:has(input:checked) {
+            background: rgba(37, 99, 235, 0.1);
+            border-color: var(--primary);
+            color: var(--primary);
+            font-weight: 600;
+        }
+
+        .checkbox-empty {
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            font-style: italic;
+            padding: 0.3rem 0.2rem;
+        }
+
+        .mitra-filter-chips {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.45rem;
+            margin-top: 0.85rem;
+        }
+
+        .filter-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.26rem 0.45rem 0.26rem 0.68rem;
+            background: rgba(37, 99, 235, 0.08);
+            color: var(--primary);
+            border: 1px solid rgba(37, 99, 235, 0.2);
+            border-radius: 999px;
+            font-size: 0.76rem;
+            font-weight: 600;
+            max-width: 100%;
+        }
+
+        .filter-chip>span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 260px;
+        }
+
+        .filter-chip button {
+            background: transparent;
+            border: none;
+            padding: 0.15rem;
+            margin: 0;
+            cursor: pointer;
+            color: inherit;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0.7;
+            transition: opacity 0.15s, background 0.15s;
+            border-radius: 999px;
+            line-height: 0;
+        }
+
+        .filter-chip button:hover {
+            opacity: 1;
+            background: rgba(37, 99, 235, 0.15);
+        }
+
+        .filter-chip button i {
+            width: 12px;
+            height: 12px;
+        }
+
+        [x-cloak] {
+            display: none !important;
+        }
+
         @media (max-width: 640px) {
-            .mitra-top-toolbar .search-box { max-width: 100%; flex-basis: 100%; }
-            .mitra-toolbar-right { width: 100%; justify-content: flex-start; }
-            .mitra-filter-strip { padding: 0.9rem 1rem 1rem; }
-            .mitra-filter-grid { grid-template-columns: 1fr; }
-            .filter-chip > span { max-width: 160px; }
+            .mitra-top-toolbar .search-box {
+                max-width: 100%;
+                flex-basis: 100%;
+            }
+
+            .mitra-toolbar-right {
+                width: 100%;
+                justify-content: flex-start;
+            }
+
+            .mitra-filter-strip {
+                padding: 0.9rem 1rem 1rem;
+            }
+
+            .mitra-filter-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .filter-chip>span {
+                max-width: 160px;
+            }
         }
 
         .grid-container {
@@ -1884,37 +2169,170 @@
             color: var(--text-muted);
         }
 
-        .dark .tab-list, .dark .table-toolbar { background: rgba(15, 23, 42, 0.72); border-color: rgba(148, 163, 184, 0.2); }
-        .dark .tab-button:not(.active), .dark .survey-note, .dark .field-note { color: #cbd5e1; }
-        .dark .field-grid label, .dark .field-block { background: rgba(15, 23, 42, 0.65); border-color: rgba(148, 163, 184, 0.25); }
-        .dark input[type="text"], .dark input[type="email"], .dark input[type="date"], .dark select, .dark textarea, .dark .search-input { background-color: #0f172a; border-color: #475569; color: var(--text-main); }
-        .dark .cs-filter-select, .dark .cs-filter-date { background: #0f172a !important; border-color: #475569 !important; color: var(--text-main) !important; }
-        .dark .glass-table th { background: rgba(30, 41, 59, 0.9); }
-        .dark .glass-table td { border-bottom-color: rgba(71, 85, 105, 0.55); }
-        .dark .glass-table tbody tr:hover td, .dark .mitra-info, .dark .pagination-container { background: rgba(30, 41, 59, 0.65); }
-        .dark .pagination-container a, .dark .pagination-container span { background-color: #0f172a; border-color: #475569; color: #cbd5e1; }
-        .dark .pagination-container [aria-current="page"] span { background-color: var(--primary); color: white; }
-        .dark .badge-kategori { color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
-        .dark .empty-state { border-color: #475569; }
-        .dark .alert-admin { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.3); color: #6ee7b7; }
-        .dark .admin-contact-pill { background: #0f172a; border-color: #475569; color: #e2e8f0; }
-        .dark .admin-contact-pill:hover { border-color: var(--primary); background: #1e293b; }
-        .dark .glass-table td.contact-hidden { color: #94a3b8; }
+        .dark .tab-list,
+        .dark .table-toolbar {
+            background: rgba(15, 23, 42, 0.72);
+            border-color: rgba(148, 163, 184, 0.2);
+        }
 
-        .dark .mitra-filter-strip { background: rgba(15, 23, 42, 0.35); border-color: rgba(71, 85, 105, 0.55); }
-        .dark .mitra-filter-advanced { border-color: rgba(71, 85, 105, 0.55); }
-        .dark .mitra-active-badge { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
-        .dark .btn-filter-advanced { background: #0f172a; color: #e2e8f0; border-color: #475569; }
-        .dark .btn-filter-advanced:hover, .dark .btn-filter-advanced.is-open { border-color: var(--primary); color: #93c5fd; background: rgba(37, 99, 235, 0.15); }
-        .dark .mitra-filter-label { color: #94a3b8; }
-        .dark .mitra-filter-field select { background: #0f172a; border-color: #475569; color: #e2e8f0; }
-        .dark .checkbox-grid { background: rgba(15, 23, 42, 0.5); border-color: rgba(71, 85, 105, 0.6); }
-        .dark .checkbox-chip { background: #1e293b; border-color: #475569; color: #e2e8f0; }
-        .dark .checkbox-chip:hover { border-color: rgba(147, 197, 253, 0.5); background: rgba(30, 41, 59, 1); }
-        .dark .checkbox-chip:has(input:checked) { background: rgba(37, 99, 235, 0.25); border-color: #60a5fa; color: #93c5fd; }
-        .dark .checkbox-empty { color: #64748b; }
-        .dark .filter-chip { background: rgba(37, 99, 235, 0.2); color: #93c5fd; border-color: rgba(59, 130, 246, 0.4); }
-        .dark .filter-chip button:hover { background: rgba(59, 130, 246, 0.25); }
+        .dark .tab-button:not(.active),
+        .dark .survey-note,
+        .dark .field-note {
+            color: #cbd5e1;
+        }
+
+        .dark .field-grid label,
+        .dark .field-block {
+            background: rgba(15, 23, 42, 0.65);
+            border-color: rgba(148, 163, 184, 0.25);
+        }
+
+        .dark input[type="text"],
+        .dark input[type="email"],
+        .dark input[type="date"],
+        .dark select,
+        .dark textarea,
+        .dark .search-input {
+            background-color: #0f172a;
+            border-color: #475569;
+            color: var(--text-main);
+        }
+
+        .dark .cs-filter-select,
+        .dark .cs-filter-date {
+            background: #0f172a !important;
+            border-color: #475569 !important;
+            color: var(--text-main) !important;
+        }
+
+        .dark .glass-table th {
+            background: rgba(30, 41, 59, 0.9);
+        }
+
+        .dark .glass-table td {
+            border-bottom-color: rgba(71, 85, 105, 0.55);
+        }
+
+        .dark .glass-table tbody tr:hover td,
+        .dark .mitra-info,
+        .dark .pagination-container {
+            background: rgba(30, 41, 59, 0.65);
+        }
+
+        .dark .pagination-container a,
+        .dark .pagination-container span {
+            background-color: #0f172a;
+            border-color: #475569;
+            color: #cbd5e1;
+        }
+
+        .dark .pagination-container [aria-current="page"] span {
+            background-color: var(--primary);
+            color: white;
+        }
+
+        .dark .badge-kategori {
+            color: #93c5fd;
+            border-color: rgba(59, 130, 246, 0.35);
+        }
+
+        .dark .empty-state {
+            border-color: #475569;
+        }
+
+        .dark .alert-admin {
+            background: rgba(16, 185, 129, 0.15);
+            border-color: rgba(16, 185, 129, 0.3);
+            color: #6ee7b7;
+        }
+
+        .dark .admin-contact-pill {
+            background: #0f172a;
+            border-color: #475569;
+            color: #e2e8f0;
+        }
+
+        .dark .admin-contact-pill:hover {
+            border-color: var(--primary);
+            background: #1e293b;
+        }
+
+        .dark .glass-table td.contact-hidden {
+            color: #94a3b8;
+        }
+
+        .dark .mitra-filter-strip {
+            background: rgba(15, 23, 42, 0.35);
+            border-color: rgba(71, 85, 105, 0.55);
+        }
+
+        .dark .mitra-filter-advanced {
+            border-color: rgba(71, 85, 105, 0.55);
+        }
+
+        .dark .mitra-active-badge {
+            background: rgba(59, 130, 246, 0.2);
+            color: #93c5fd;
+        }
+
+        .dark .btn-filter-advanced {
+            background: #0f172a;
+            color: #e2e8f0;
+            border-color: #475569;
+        }
+
+        .dark .btn-filter-advanced:hover,
+        .dark .btn-filter-advanced.is-open {
+            border-color: var(--primary);
+            color: #93c5fd;
+            background: rgba(37, 99, 235, 0.15);
+        }
+
+        .dark .mitra-filter-label {
+            color: #94a3b8;
+        }
+
+        .dark .mitra-filter-field select {
+            background: #0f172a;
+            border-color: #475569;
+            color: #e2e8f0;
+        }
+
+        .dark .checkbox-grid {
+            background: rgba(15, 23, 42, 0.5);
+            border-color: rgba(71, 85, 105, 0.6);
+        }
+
+        .dark .checkbox-chip {
+            background: #1e293b;
+            border-color: #475569;
+            color: #e2e8f0;
+        }
+
+        .dark .checkbox-chip:hover {
+            border-color: rgba(147, 197, 253, 0.5);
+            background: rgba(30, 41, 59, 1);
+        }
+
+        .dark .checkbox-chip:has(input:checked) {
+            background: rgba(37, 99, 235, 0.25);
+            border-color: #60a5fa;
+            color: #93c5fd;
+        }
+
+        .dark .checkbox-empty {
+            color: #64748b;
+        }
+
+        .dark .filter-chip {
+            background: rgba(37, 99, 235, 0.2);
+            color: #93c5fd;
+            border-color: rgba(59, 130, 246, 0.4);
+        }
+
+        .dark .filter-chip button:hover {
+            background: rgba(59, 130, 246, 0.25);
+        }
     </style>
 
     <script>
