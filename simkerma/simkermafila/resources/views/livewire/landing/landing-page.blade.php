@@ -195,8 +195,7 @@
         </div>
     @elseif($activeTab === 'mitra')
         @php
-            $isAdmin = auth()->check() && !auth()->user()->isMahasiswa();
-            $showContactColumns = $isAdmin || $allContactsVisible;
+            // $showContactColumns sudah dihitung di render() berdasarkan role + toggle.
             $totalColumns = $showContactColumns ? 7 : 4;
 
             $activeMitraFilterCount = (int) ($mitraStatus !== 'AKTIF')
@@ -234,26 +233,43 @@
             $hasAdvanced = count($mitraJurusans) > 0 || count($mitraProdis) > 0;
         @endphp
 
-        @if ($isAdmin)
+        {{-- ✅ Toolbar admin: hanya tampil untuk is_admin_panel = 1 --}}
+        @if ($isAdminPanel)
             <div class="admin-contact-toolbar">
                 <div class="admin-toolbar-info">
                     <i data-lucide="shield-check" class="admin-shield-icon"></i>
                     <div>
                         <div class="admin-toolbar-title">Panel Admin — Visibilitas Kontak Mitra</div>
                         <div class="admin-toolbar-subtitle">
-                            Centang untuk menampilkan kolom kontak ke publik, hilangkan centang untuk menyembunyikan seluruh kolom kontak dari pengunjung.
+                            Atur apakah kolom kontak (telepon/email/alamat) ditampilkan ke Mahasiswa dan/atau Dosen.
                         </div>
                     </div>
                 </div>
                 <div class="admin-toolbar-actions">
-                    <label class="admin-master-checkbox" for="allContactsVisible">
+                    <label class="admin-master-checkbox" for="showContactForMahasiswa">
                         <input
                             type="checkbox"
-                            id="allContactsVisible"
-                            wire:model.live="allContactsVisible"
+                            id="showContactForMahasiswa"
+                            wire:model.live="showContactForMahasiswa"
                             wire:loading.attr="disabled"
                         >
-                        <span class="admin-master-label">Tampilkan semua kontak</span>
+                        <span class="admin-master-label">
+                            <i data-lucide="graduation-cap" style="width:14px;height:14px;vertical-align:-2px;"></i>
+                            Tampilkan untuk Mahasiswa
+                        </span>
+                    </label>
+
+                    <label class="admin-master-checkbox" for="showContactForDosen">
+                        <input
+                            type="checkbox"
+                            id="showContactForDosen"
+                            wire:model.live="showContactForDosen"
+                            wire:loading.attr="disabled"
+                        >
+                        <span class="admin-master-label">
+                            <i data-lucide="briefcase" style="width:14px;height:14px;vertical-align:-2px;"></i>
+                            Tampilkan untuk Dosen
+                        </span>
                     </label>
                 </div>
             </div>
@@ -268,8 +284,8 @@
         <div class="table-container" wire:key="tab-mitra">
             <div class="table-toolbar">
                 <div class="search-box">
-    <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari nama mitra..." class="search-input">
-</div>
+                    <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari nama mitra..." class="search-input">
+                </div>
             </div>
 
             <div class="mitra-filter-panel" x-data="{ advanced: {{ $hasAdvanced ? 'true' : 'false' }} }">
@@ -446,7 +462,8 @@
                         </td>
 
                         @if($showContactColumns)
-                            @if($isAdmin)
+                            @if($isAdminPanel)
+                                {{-- Admin: indikator strikethrough untuk field yang disembunyikan --}}
                                 <td class="{{ !$mitra->tampilkan_telepon ? 'contact-hidden' : '' }}">
                                     {{ $mitra->telepon ?: '—' }}
                                 </td>
@@ -457,6 +474,7 @@
                                     {{ $mitra->alamat ?: '—' }}
                                 </td>
                             @else
+                                {{-- Dosen / Mahasiswa: tampil polos --}}
                                 <td>{{ $mitra->telepon ?: '-' }}</td>
                                 <td>{{ $mitra->email ?: '-' }}</td>
                                 <td>{{ $mitra->alamat ?: '-' }}</td>
@@ -904,10 +922,12 @@
         .admin-master-checkbox { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.9rem; border-radius: 10px; background: rgba(255, 255, 255, 0.75); border: 1px solid rgba(99, 102, 241, 0.3); cursor: pointer; user-select: none; transition: background 0.15s ease, border-color 0.15s ease; }
         .admin-master-checkbox:hover { background: rgba(255, 255, 255, 0.95); border-color: rgba(99, 102, 241, 0.55); }
         .admin-master-checkbox input[type="checkbox"] { width: 18px; height: 18px; accent-color: #4f46e5; cursor: pointer; margin: 0; }
-        .admin-master-label { font-size: 0.85rem; font-weight: 600; color: var(--text-main); white-space: nowrap; }
+        .admin-master-label { font-size: 0.85rem; font-weight: 600; color: var(--text-main); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+
         @media (max-width: 640px) {
             .admin-contact-toolbar { flex-direction: column; align-items: stretch; }
             .admin-toolbar-actions { flex-direction: column; align-items: stretch; }
+            .admin-master-checkbox { justify-content: center; }
         }
 
         .cs-filter-bar { background: var(--card-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--card-border); border-radius: 16px; padding: 1rem 1.5rem; margin-bottom: 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; flex-wrap: wrap; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05); }
