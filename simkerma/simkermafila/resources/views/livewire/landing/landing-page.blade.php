@@ -233,96 +233,66 @@
             $hasAdvanced = count($mitraJurusans) > 0 || count($mitraProdis) > 0;
         @endphp
 
-        {{-- ✅ Toolbar admin: hanya tampil untuk is_admin_panel = 1 --}}
-        @if ($isAdminPanel)
-            <div class="admin-contact-toolbar">
-                <div class="admin-toolbar-info">
-                    <i data-lucide="shield-check" class="admin-shield-icon"></i>
-                    <div>
-                        <div class="admin-toolbar-title">Panel Admin — Visibilitas Kontak Mitra</div>
-                        <div class="admin-toolbar-subtitle">
-                            Atur apakah kolom kontak (telepon/email/alamat) ditampilkan ke Mahasiswa dan/atau Dosen.
-                        </div>
-                    </div>
-                </div>
-                <div class="admin-toolbar-actions">
-                    <label class="admin-master-checkbox" for="showContactForMahasiswa">
-                        <input
-                            type="checkbox"
-                            id="showContactForMahasiswa"
-                            wire:model.live="showContactForMahasiswa"
-                            wire:loading.attr="disabled"
-                        >
-                        <span class="admin-master-label">
-                            <i data-lucide="graduation-cap" style="width:14px;height:14px;vertical-align:-2px;"></i>
-                            Tampilkan untuk Mahasiswa
-                        </span>
-                    </label>
-
-                    <label class="admin-master-checkbox" for="showContactForDosen">
-                        <input
-                            type="checkbox"
-                            id="showContactForDosen"
-                            wire:model.live="showContactForDosen"
-                            wire:loading.attr="disabled"
-                        >
-                        <span class="admin-master-label">
-                            <i data-lucide="briefcase" style="width:14px;height:14px;vertical-align:-2px;"></i>
-                            Tampilkan untuk Dosen
-                        </span>
-                    </label>
-                </div>
+        @if ($isAdminPanel && session()->has('success'))
+            <div class="alert-success alert-admin">
+                {{ session('success') }}
             </div>
-
-            @if(session()->has('success'))
-                <div class="alert-success alert-admin">
-                    {{ session('success') }}
-                </div>
-            @endif
         @endif
 
-        <div class="table-container" wire:key="tab-mitra">
-            <div class="table-toolbar">
+        <div class="table-container" wire:key="tab-mitra" x-data="{ advanced: {{ $hasAdvanced ? 'true' : 'false' }} }">
+            <div class="table-toolbar mitra-top-toolbar">
                 <div class="search-box">
+                    <i data-lucide="search" class="search-icon"></i>
                     <input type="text" wire:model.live.debounce.300ms="search" placeholder="Cari nama mitra..." class="search-input">
+                </div>
+
+                <div class="mitra-toolbar-right">
+                    @if ($isAdminPanel)
+                        <div class="admin-contact-group" title="Atur visibilitas kolom Telepon, Email, dan Alamat">
+                            <span class="admin-contact-group-label">Kontak:</span>
+                            <label class="admin-contact-pill" for="showContactForMahasiswa">
+                                <input
+                                    type="checkbox"
+                                    id="showContactForMahasiswa"
+                                    wire:model.live="showContactForMahasiswa"
+                                    wire:loading.attr="disabled"
+                                >
+                                <span>Mahasiswa</span>
+                            </label>
+                            <label class="admin-contact-pill" for="showContactForDosen">
+                                <input
+                                    type="checkbox"
+                                    id="showContactForDosen"
+                                    wire:model.live="showContactForDosen"
+                                    wire:loading.attr="disabled"
+                                >
+                                <span>Dosen</span>
+                            </label>
+                        </div>
+                    @endif
+
+                    @if($activeMitraFilterCount > 0)
+                        <button type="button" wire:click="resetMitraFilters" class="btn-filter-reset">
+                            <i data-lucide="rotate-ccw" class="cs-icon"></i>
+                            <span>Reset</span>
+                        </button>
+                    @endif
+
+                    <button type="button" @click="advanced = !advanced" class="btn-filter-advanced" :class="advanced ? 'is-open' : ''">
+                        <i data-lucide="sliders-horizontal" class="cs-icon"></i>
+                        <span>Jurusan &amp; Prodi</span>
+                        @if(count($mitraJurusans) + count($mitraProdis) > 0)
+                            <span class="mitra-active-badge">{{ count($mitraJurusans) + count($mitraProdis) }}</span>
+                        @endif
+                        <i data-lucide="chevron-down" class="cs-icon chevron-icon" :class="advanced ? 'rotate' : ''"></i>
+                    </button>
                 </div>
             </div>
 
-            <div class="mitra-filter-panel" x-data="{ advanced: {{ $hasAdvanced ? 'true' : 'false' }} }">
-                <div class="mitra-filter-toolbar">
-                    <div class="mitra-filter-heading">
-                        <div class="mitra-filter-icon-wrap">
-                            <i data-lucide="filter" class="mitra-filter-icon"></i>
-                        </div>
-                        <div>
-                            <h4 class="mitra-filter-title">Filter Mitra</h4>
-                            <p class="mitra-filter-subtitle">Persempit daftar mitra sesuai kriteria</p>
-                        </div>
-                        @if($activeMitraFilterCount > 0)
-                            <span class="mitra-active-badge">{{ $activeMitraFilterCount }} filter aktif</span>
-                        @endif
-                    </div>
-                    <div class="mitra-filter-toolbar-actions">
-                        @if($activeMitraFilterCount > 0)
-                            <button type="button" wire:click="resetMitraFilters" class="btn-filter-reset">
-                                <i data-lucide="rotate-ccw" class="cs-icon"></i>
-                                <span>Reset Semua</span>
-                            </button>
-                        @endif
-                        <button type="button" @click="advanced = !advanced" class="btn-filter-advanced" :class="advanced ? 'is-open' : ''">
-                            <i data-lucide="sliders-horizontal" class="cs-icon"></i>
-                            <span x-text="advanced ? 'Tutup Filter Lanjutan' : 'Filter Lanjutan'">Filter Lanjutan</span>
-                            <i data-lucide="chevron-down" class="cs-icon chevron-icon" :class="advanced ? 'rotate' : ''"></i>
-                        </button>
-                    </div>
-                </div>
-
+            <div class="mitra-filter-strip">
                 <div class="mitra-filter-grid">
                     <div class="mitra-filter-field">
-                        <label class="mitra-filter-label" for="mitraStatusSelect">
-                            <i data-lucide="activity" class="cs-icon"></i>
-                            <span>Status</span>
-                        </label>
+                        <label class="mitra-filter-label" for="mitraStatusSelect">Status</label>
                         <select id="mitraStatusSelect" wire:model.live="mitraStatus">
                             <option value="AKTIF">Aktif</option>
                             <option value="BERAKHIR">Berakhir</option>
@@ -330,10 +300,7 @@
                     </div>
 
                     <div class="mitra-filter-field">
-                        <label class="mitra-filter-label" for="mitraCakupanSelect">
-                            <i data-lucide="map" class="cs-icon"></i>
-                            <span>Cakupan</span>
-                        </label>
+                        <label class="mitra-filter-label" for="mitraCakupanSelect">Cakupan</label>
                         <select id="mitraCakupanSelect" wire:model.live="mitraCakupan">
                             <option value="">Dalam &amp; Luar Negeri</option>
                             <option value="dalam_negeri">Dalam Negeri</option>
@@ -342,10 +309,7 @@
                     </div>
 
                     <div class="mitra-filter-field">
-                        <label class="mitra-filter-label" for="mitraKategoriSelect">
-                            <i data-lucide="building-2" class="cs-icon"></i>
-                            <span>Kategori</span>
-                        </label>
+                        <label class="mitra-filter-label" for="mitraKategoriSelect">Kategori</label>
                         <select id="mitraKategoriSelect" wire:model.live="mitraKategori">
                             <option value="">Semua Kategori</option>
                             @foreach($mitraKategoriOptions as $id => $kategori)
@@ -356,10 +320,7 @@
 
                     @if($mitraCakupan !== 'dalam_negeri')
                         <div class="mitra-filter-field">
-                            <label class="mitra-filter-label" for="mitraNegaraSelect">
-                                <i data-lucide="globe-2" class="cs-icon"></i>
-                                <span>Negara</span>
-                            </label>
+                            <label class="mitra-filter-label" for="mitraNegaraSelect">Negara</label>
                             <select id="mitraNegaraSelect" wire:model.live="mitraNegara">
                                 <option value="">Semua Negara</option>
                                 @foreach($mitraNegaraOptions as $id => $negara)
@@ -372,10 +333,7 @@
 
                 <div class="mitra-filter-advanced" x-show="advanced" x-transition.opacity.duration.200ms x-cloak>
                     <div class="mitra-filter-field">
-                        <label class="mitra-filter-label">
-                            <i data-lucide="graduation-cap" class="cs-icon"></i>
-                            <span>Jurusan</span>
-                        </label>
+                        <label class="mitra-filter-label">Jurusan</label>
                         <div class="checkbox-grid">
                             @forelse($mitraJurusanOptions as $id => $jurusan)
                                 <label class="checkbox-chip">
@@ -389,10 +347,7 @@
                     </div>
 
                     <div class="mitra-filter-field">
-                        <label class="mitra-filter-label">
-                            <i data-lucide="book-open" class="cs-icon"></i>
-                            <span>Program Studi</span>
-                        </label>
+                        <label class="mitra-filter-label">Program Studi</label>
                         <div class="checkbox-grid">
                             @forelse($mitraProdiOptions as $id => $prodi)
                                 <label class="checkbox-chip">
@@ -408,7 +363,6 @@
 
                 @if($activeMitraFilterCount > 0)
                     <div class="mitra-filter-chips">
-                        <span class="chips-label">Filter aktif:</span>
                         @foreach($activeChips as $chip)
                             <span class="filter-chip">
                                 <span>{{ $chip['label'] }}</span>
@@ -913,22 +867,14 @@
             .pagination-container .sm\:justify-between { justify-content: space-between; }
         }
 
-        .admin-contact-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; background: linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(59, 130, 246, 0.08) 100%); border: 1px solid rgba(99, 102, 241, 0.25); border-radius: 16px; padding: 1rem 1.25rem; margin-bottom: 1.25rem; box-shadow: 0 8px 20px -8px rgba(79, 70, 229, 0.18); }
-        .admin-toolbar-info { display: flex; align-items: center; gap: 0.85rem; flex: 1; min-width: 240px; }
-        .admin-shield-icon { width: 26px; height: 26px; color: #4f46e5; flex-shrink: 0; }
-        .admin-toolbar-title { font-weight: 700; font-size: 0.95rem; color: var(--text-main); letter-spacing: -0.2px; }
-        .admin-toolbar-subtitle { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; line-height: 1.4; }
-        .admin-toolbar-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-        .admin-master-checkbox { display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.9rem; border-radius: 10px; background: rgba(255, 255, 255, 0.75); border: 1px solid rgba(99, 102, 241, 0.3); cursor: pointer; user-select: none; transition: background 0.15s ease, border-color 0.15s ease; }
-        .admin-master-checkbox:hover { background: rgba(255, 255, 255, 0.95); border-color: rgba(99, 102, 241, 0.55); }
-        .admin-master-checkbox input[type="checkbox"] { width: 18px; height: 18px; accent-color: #4f46e5; cursor: pointer; margin: 0; }
-        .admin-master-label { font-size: 0.85rem; font-weight: 600; color: var(--text-main); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
-
-        @media (max-width: 640px) {
-            .admin-contact-toolbar { flex-direction: column; align-items: stretch; }
-            .admin-toolbar-actions { flex-direction: column; align-items: stretch; }
-            .admin-master-checkbox { justify-content: center; }
-        }
+        .mitra-top-toolbar { flex-wrap: wrap; gap: 0.85rem; }
+        .mitra-top-toolbar .search-box { max-width: 340px; flex: 1 1 240px; }
+        .mitra-toolbar-right { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+        .admin-contact-group { display: inline-flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+        .admin-contact-group-label { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); margin-right: 0.1rem; }
+        .admin-contact-pill { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.44rem 0.72rem; border-radius: 10px; background: rgba(255, 255, 255, 0.85); border: 1px solid rgba(203, 213, 225, 0.9); font-size: 0.82rem; font-weight: 600; color: var(--text-main); cursor: pointer; user-select: none; white-space: nowrap; transition: border-color 0.15s ease, background 0.15s ease; }
+        .admin-contact-pill:hover { border-color: var(--primary); background: white; }
+        .admin-contact-pill input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--primary); cursor: pointer; margin: 0; }
 
         .cs-filter-bar { background: var(--card-bg); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--card-border); border-radius: 16px; padding: 1rem 1.5rem; margin-bottom: 2rem; display: flex; align-items: center; justify-content: space-between; gap: 1.25rem; flex-wrap: wrap; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05); }
         .cs-filter-fields { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; flex: 1; }
@@ -952,18 +898,11 @@
         }
 
         /* ================================================================ */
-        /* MITRA FILTER PANEL (REDESIGN)                                    */
+        /* MITRA FILTER STRIP                                               */
         /* ================================================================ */
-        .mitra-filter-panel { margin: 1.25rem 1.5rem; padding: 1.35rem 1.4rem; background: linear-gradient(180deg, rgba(248, 250, 252, 0.9) 0%, rgba(241, 245, 249, 0.7) 100%); border: 1px solid rgba(203, 213, 225, 0.7); border-radius: 18px; box-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.06); }
-        .mitra-filter-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding-bottom: 1rem; border-bottom: 1px dashed rgba(203, 213, 225, 0.7); margin-bottom: 1.15rem; }
-        .mitra-filter-heading { display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap; }
-        .mitra-filter-icon-wrap { width: 42px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, rgba(37, 99, 235, 0.12) 0%, rgba(59, 130, 246, 0.04) 100%); display: inline-flex; align-items: center; justify-content: center; color: var(--primary); flex-shrink: 0; }
-        .mitra-filter-icon { width: 20px; height: 20px; }
-        .mitra-filter-title { font-size: 1rem; font-weight: 700; color: var(--text-main); margin: 0; line-height: 1.3; }
-        .mitra-filter-subtitle { font-size: 0.8rem; color: var(--text-muted); margin: 0.15rem 0 0; line-height: 1.4; }
-        .mitra-active-badge { display: inline-flex; align-items: center; padding: 0.25rem 0.65rem; background: rgba(37, 99, 235, 0.12); color: var(--primary); border-radius: 999px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.3px; white-space: nowrap; }
-        .mitra-filter-toolbar-actions { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
-        .btn-filter-reset, .btn-filter-advanced { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.5rem 0.9rem; border-radius: 10px; font-size: 0.82rem; font-weight: 600; cursor: pointer; border: 1px solid transparent; transition: all 0.18s ease; white-space: nowrap; font-family: inherit; }
+        .mitra-filter-strip { padding: 1rem 1.5rem 1.15rem; background: rgba(248, 250, 252, 0.45); border-bottom: 1px solid var(--card-border); }
+        .mitra-active-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.25rem; height: 1.25rem; padding: 0 0.4rem; background: rgba(37, 99, 235, 0.12); color: var(--primary); border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+        .btn-filter-reset, .btn-filter-advanced { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.46rem 0.85rem; border-radius: 10px; font-size: 0.82rem; font-weight: 600; cursor: pointer; border: 1px solid transparent; transition: all 0.18s ease; white-space: nowrap; font-family: inherit; }
         .btn-filter-reset { background: rgba(239, 68, 68, 0.08); color: #dc2626; border-color: rgba(239, 68, 68, 0.25); }
         .btn-filter-reset:hover { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); }
         .btn-filter-reset .cs-icon { color: #dc2626; }
@@ -971,36 +910,34 @@
         .btn-filter-advanced:hover, .btn-filter-advanced.is-open { border-color: var(--primary); color: var(--primary); background: rgba(37, 99, 235, 0.05); }
         .btn-filter-advanced .chevron-icon { transition: transform 0.2s ease; }
         .btn-filter-advanced .chevron-icon.rotate { transform: rotate(180deg); }
-        .mitra-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
-        .mitra-filter-field { display: flex; flex-direction: column; gap: 0.45rem; }
-        .mitra-filter-label { display: flex; align-items: center; gap: 0.35rem; font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.6px; }
-        .mitra-filter-label .cs-icon { width: 14px; height: 14px; color: var(--primary); }
-        .mitra-filter-field select { width: 100%; padding: 0.62rem 0.85rem; border: 1px solid #cbd5e1; border-radius: 10px; background: white; font-size: 0.88rem; color: var(--text-main); cursor: pointer; transition: all 0.18s ease; font-family: inherit; appearance: auto; -webkit-appearance: auto; -moz-appearance: auto; }
+        .mitra-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.85rem; }
+        .mitra-filter-field { display: flex; flex-direction: column; gap: 0.35rem; }
+        .mitra-filter-label { font-size: 0.78rem; font-weight: 600; color: var(--text-muted); }
+        .mitra-filter-field select { width: 100%; padding: 0.52rem 0.8rem; border: 1px solid #cbd5e1; border-radius: 10px; background: white; font-size: 0.86rem; color: var(--text-main); cursor: pointer; transition: border-color 0.18s ease, box-shadow 0.18s ease; font-family: inherit; appearance: auto; -webkit-appearance: auto; -moz-appearance: auto; }
         .mitra-filter-field select:hover { border-color: rgba(37, 99, 235, 0.4); }
         .mitra-filter-field select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
-        .mitra-filter-advanced { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px dashed rgba(203, 213, 225, 0.7); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem; }
-        .checkbox-grid { display: flex; flex-wrap: wrap; gap: 0.45rem; max-height: 200px; overflow-y: auto; padding: 0.75rem; background: rgba(255, 255, 255, 0.7); border: 1px solid rgba(203, 213, 225, 0.6); border-radius: 10px; }
+        .mitra-filter-advanced { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--card-border); display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+        .checkbox-grid { display: flex; flex-wrap: wrap; gap: 0.4rem; max-height: 185px; overflow-y: auto; padding: 0.65rem; background: rgba(255, 255, 255, 0.75); border: 1px solid rgba(203, 213, 225, 0.7); border-radius: 10px; }
         .checkbox-grid::-webkit-scrollbar { width: 6px; }
         .checkbox-grid::-webkit-scrollbar-track { background: transparent; }
         .checkbox-grid::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.5); border-radius: 3px; }
         .checkbox-grid::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.7); }
-        .checkbox-chip { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.7rem; border: 1px solid rgba(203, 213, 225, 0.9); border-radius: 999px; background: white; cursor: pointer; font-size: 0.8rem; color: var(--text-main); transition: all 0.15s ease; user-select: none; line-height: 1.2; }
+        .checkbox-chip { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.32rem 0.68rem; border: 1px solid rgba(203, 213, 225, 0.9); border-radius: 999px; background: white; cursor: pointer; font-size: 0.8rem; color: var(--text-main); transition: all 0.15s ease; user-select: none; line-height: 1.2; }
         .checkbox-chip:hover { border-color: rgba(37, 99, 235, 0.4); background: rgba(37, 99, 235, 0.03); }
         .checkbox-chip input[type="checkbox"] { width: 13px; height: 13px; margin: 0; cursor: pointer; accent-color: var(--primary); flex-shrink: 0; }
         .checkbox-chip:has(input:checked) { background: rgba(37, 99, 235, 0.1); border-color: var(--primary); color: var(--primary); font-weight: 600; }
         .checkbox-empty { font-size: 0.82rem; color: var(--text-muted); font-style: italic; padding: 0.3rem 0.2rem; }
-        .mitra-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px dashed rgba(203, 213, 225, 0.7); }
-        .chips-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text-muted); margin-right: 0.25rem; }
-        .filter-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.3rem 0.45rem 0.3rem 0.7rem; background: rgba(37, 99, 235, 0.08); color: var(--primary); border: 1px solid rgba(37, 99, 235, 0.22); border-radius: 999px; font-size: 0.76rem; font-weight: 600; max-width: 100%; }
+        .mitra-filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; margin-top: 0.85rem; }
+        .filter-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.26rem 0.45rem 0.26rem 0.68rem; background: rgba(37, 99, 235, 0.08); color: var(--primary); border: 1px solid rgba(37, 99, 235, 0.2); border-radius: 999px; font-size: 0.76rem; font-weight: 600; max-width: 100%; }
         .filter-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
         .filter-chip button { background: transparent; border: none; padding: 0.15rem; margin: 0; cursor: pointer; color: inherit; display: inline-flex; align-items: center; justify-content: center; opacity: 0.7; transition: opacity 0.15s, background 0.15s; border-radius: 999px; line-height: 0; }
         .filter-chip button:hover { opacity: 1; background: rgba(37, 99, 235, 0.15); }
         .filter-chip button i { width: 12px; height: 12px; }
         [x-cloak] { display: none !important; }
         @media (max-width: 640px) {
-            .mitra-filter-panel { margin: 1rem; padding: 1rem; }
-            .mitra-filter-toolbar { flex-direction: column; align-items: stretch; }
-            .mitra-filter-toolbar-actions { justify-content: flex-end; }
+            .mitra-top-toolbar .search-box { max-width: 100%; flex-basis: 100%; }
+            .mitra-toolbar-right { width: 100%; justify-content: flex-start; }
+            .mitra-filter-strip { padding: 0.9rem 1rem 1rem; }
             .mitra-filter-grid { grid-template-columns: 1fr; }
             .filter-chip > span { max-width: 160px; }
         }
@@ -1038,21 +975,13 @@
         .dark .pagination-container [aria-current="page"] span { background-color: var(--primary); color: white; }
         .dark .badge-kategori { color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
         .dark .empty-state { border-color: #475569; }
-        .dark .admin-contact-toolbar { background: linear-gradient(135deg, rgba(99, 102, 241, 0.18) 0%, rgba(59, 130, 246, 0.15) 100%); border-color: rgba(129, 140, 248, 0.35); }
-        .dark .admin-toolbar-title { color: #e2e8f0; }
-        .dark .admin-toolbar-subtitle { color: #94a3b8; }
-        .dark .admin-shield-icon { color: #a5b4fc; }
         .dark .alert-admin { background: rgba(16, 185, 129, 0.15); border-color: rgba(16, 185, 129, 0.3); color: #6ee7b7; }
-        .dark .admin-master-checkbox { background: rgba(30, 41, 59, 0.7); border-color: rgba(129, 140, 248, 0.4); }
-        .dark .admin-master-checkbox:hover { background: rgba(30, 41, 59, 0.95); }
-        .dark .admin-master-label { color: #e2e8f0; }
+        .dark .admin-contact-pill { background: #0f172a; border-color: #475569; color: #e2e8f0; }
+        .dark .admin-contact-pill:hover { border-color: var(--primary); background: #1e293b; }
         .dark .glass-table td.contact-hidden { color: #94a3b8; }
 
-        .dark .mitra-filter-panel { background: linear-gradient(180deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.5) 100%); border-color: rgba(148, 163, 184, 0.25); }
-        .dark .mitra-filter-toolbar, .dark .mitra-filter-chips, .dark .mitra-filter-advanced { border-color: rgba(71, 85, 105, 0.55); }
-        .dark .mitra-filter-title { color: #e2e8f0; }
-        .dark .mitra-filter-subtitle { color: #94a3b8; }
-        .dark .mitra-filter-icon-wrap { background: linear-gradient(135deg, rgba(59, 130, 246, 0.2) 0%, rgba(59, 130, 246, 0.05) 100%); color: #93c5fd; }
+        .dark .mitra-filter-strip { background: rgba(15, 23, 42, 0.35); border-color: rgba(71, 85, 105, 0.55); }
+        .dark .mitra-filter-advanced { border-color: rgba(71, 85, 105, 0.55); }
         .dark .mitra-active-badge { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
         .dark .btn-filter-advanced { background: #0f172a; color: #e2e8f0; border-color: #475569; }
         .dark .btn-filter-advanced:hover, .dark .btn-filter-advanced.is-open { border-color: var(--primary); color: #93c5fd; background: rgba(37, 99, 235, 0.15); }
@@ -1065,7 +994,6 @@
         .dark .checkbox-empty { color: #64748b; }
         .dark .filter-chip { background: rgba(37, 99, 235, 0.2); color: #93c5fd; border-color: rgba(59, 130, 246, 0.4); }
         .dark .filter-chip button:hover { background: rgba(59, 130, 246, 0.25); }
-        .dark .chips-label { color: #94a3b8; }
     </style>
 
     <script>
