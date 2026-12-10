@@ -8,43 +8,61 @@ use Illuminate\Support\Facades\Log;
 class GeminiOcrService
 {
     /**
-     * Extracts information from a PDF file using Gemini 3.6 Flash (Multimodal).
+     * Determine whether the active OCR AI driver is local/API Qwen rather than Gemini.
+     */
+    public function isUsingQwen(): bool
+    {
+        return QwenOcrClient::shouldUseQwen();
+    }
+
+    /**
+     * Extracts structured information from a PDF file using the configured AI driver (Qwen images or Gemini PDF).
      *
      * @param string $pdfContent The raw binary content of the PDF file.
      * @param string $filename The filename of the PDF (optional, used as a hint).
+     * @param array<int, array{mime_type: string, data: string}> $fallbackImages Pre-rendered page image(s) from client/caller.
      * @return array Returns an associative array of extracted data or error.
      */
-    public function extractFromPdfContent(string $pdfContent, string $filename = ''): array
+    public function extractFromPdfContent(string $pdfContent, string $filename = '', array $fallbackImages = []): array
     {
-        $apiKey = config('services.gemini.api_key');
-        if (empty($apiKey)) {
-            Log::error('Gemini API Key is missing.');
-            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
-        }
-
         if (empty($pdfContent)) {
             Log::error("PDF content is empty.");
             return ['success' => false, 'error' => 'Konten PDF kosong atau gagal terbaca.'];
         }
 
         $prompt = $this->buildExtractionPrompt($filename);
-        $pdfData = base64_encode($pdfContent);
+
+        if ($this->isUsingQwen()) {
+            $images = (new TesseractOcrService())->extractPageImages($pdfContent, $filename, 2);
+            if (empty($images) && !empty($fallbackImages)) {
+                $images = $fallbackImages;
+            }
+            if (empty($images)) {
+                return ['success' => false, 'error' => 'Berkas PDF tidak memiliki teks maupun halaman citra yang dapat dibaca Qwen VM.'];
+            }
+
+            return (new QwenOcrClient())->requestJson($prompt, $images);
+        }
+
+        $apiKey = config('services.gemini.api_key');
+        if (empty($apiKey)) {
+            Log::error('Gemini API Key is missing.');
+            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
+        }
 
         $payload = [
             'contents' => [
                 [
                     'parts' => [
-                        [
-                            'text' => $prompt
-                        ],
+                        ['text' => $prompt],
                         [
                             'inline_data' => [
                                 'mime_type' => 'application/pdf',
-                                'data' => $pdfData
-                            ]
-                        ]
-                    ]
-                ]
+                                'data' => base64_encode($pdfContent),
+                            ],
+                        ],
+                    ],
+                ],
             ],
             'generationConfig' => $this->defaultGenerationConfig(),
         ];
@@ -53,7 +71,7 @@ class GeminiOcrService
     }
 
     /**
-     * Extracts structured information from raw OCR text using Gemini 3.6 Flash (Text Prompt).
+     * Extracts structured information from raw OCR text using the configured AI driver.
      *
      * @param string $rawText The raw text extracted locally by Tesseract / pdftotext.
      * @param string $filename Optional filename for hint.
@@ -62,13 +80,8 @@ class GeminiOcrService
      */
     public function extractFromRawText(string $rawText, string $filename = '', string $sourceHint = ''): array
     {
-        $apiKey = config('services.gemini.api_key');
-        if (empty($apiKey)) {
-            Log::error('Gemini API Key is missing.');
-            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
-        }
-
-        $cleanText = $this->compactOcrText($rawText);
+        $maxChars = $this->isUsingQwen() ? 9000 : 12000;
+        $cleanText = $this->compactOcrText($rawText, $maxChars);
         if ($cleanText === '') {
             return ['success' => false, 'error' => 'Teks mentah hasil OCR kosong.'];
         }
@@ -76,15 +89,23 @@ class GeminiOcrService
         $basePrompt = $this->buildExtractionPrompt($filename);
         $fullPrompt = $basePrompt . "\n\nDOC TEXT ({$sourceHint}):\n" . $cleanText;
 
+        if ($this->isUsingQwen()) {
+            return (new QwenOcrClient())->requestJson($fullPrompt);
+        }
+
+        $apiKey = config('services.gemini.api_key');
+        if (empty($apiKey)) {
+            Log::error('Gemini API Key is missing.');
+            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
+        }
+
         $payload = [
             'contents' => [
                 [
                     'parts' => [
-                        [
-                            'text' => $fullPrompt
-                        ]
-                    ]
-                ]
+                        ['text' => $fullPrompt],
+                    ],
+                ],
             ],
             'generationConfig' => $this->defaultGenerationConfig(),
         ];
@@ -93,8 +114,7 @@ class GeminiOcrService
     }
 
     /**
-     * Extracts structured document data using cleaned OCR text plus ONLY the Page-1 image
-     * when handwritten or corrupted document numbers are suspected near the top of page 1.
+     * Extracts structured document data using cleaned OCR text plus ONLY the Page-1 top crop image.
      */
     public function extractFromRawTextWithPageOneImage(
         string $rawText,
@@ -103,13 +123,7 @@ class GeminiOcrService
         string $filename = '',
         string $sourceHint = ''
     ): array {
-        $apiKey = config('services.gemini.api_key');
-        if (empty($apiKey)) {
-            Log::error('Gemini API Key is missing.');
-            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
-        }
-
-        $cleanText = $this->compactOcrText($rawText);
+        $cleanText = $this->compactOcrText($rawText, $this->isUsingQwen() ? 9000 : 12000);
         if ($cleanText === '' || $imageBytes === '') {
             return ['success' => false, 'error' => 'Konten OCR atau gambar halaman 1 kosong.'];
         }
@@ -121,6 +135,16 @@ class GeminiOcrService
             . "\nNOTE: Document number near the top may be handwritten/garbled in OCR text; inspect the attached page-1 image carefully for accurate nomor_dokumen_polinema and nomor_dokumen_mitra."
             . "\n\nDOC TEXT ({$sourceHint}):\n"
             . $cleanText;
+
+        if ($this->isUsingQwen()) {
+            return (new QwenOcrClient())->requestJson($fullPrompt, [$cropped]);
+        }
+
+        $apiKey = config('services.gemini.api_key');
+        if (empty($apiKey)) {
+            Log::error('Gemini API Key is missing.');
+            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
+        }
 
         $payload = [
             'contents' => [
@@ -143,24 +167,36 @@ class GeminiOcrService
     }
 
     /**
-     * Targeted micro-repair call using only the Page-1 image to read document numbers.
+     * Targeted micro-repair call using only the cropped top 40% Page-1 image to read document numbers.
      */
     public function repairDocNumbersFromImage(string $imageBytes, string $mimeType = 'image/jpeg'): array
     {
-        $apiKey = config('services.gemini.api_key');
-        if (empty($apiKey) || $imageBytes === '') {
-            return ['success' => false, 'error' => 'Konfigurasi API atau gambar tidak tersedia.'];
+        if ($imageBytes === '') {
+            return ['success' => false, 'error' => 'Gambar halaman 1 tidak tersedia.'];
         }
 
         $cropped = $this->cropTopImageRegion($imageBytes, $mimeType);
+        $repairPrompt = $this->isUsingQwen()
+            ? "Read BOTH handwritten or printed document numbers near the top of this cropped page-1 image carefully (note: handwritten '/' before the year like '/2025' is a slash, not digit '1'):\n"
+                . "1. nomor_dokumen_polinema (1st Nomor line, usually contains /PL2...)\n"
+                . "2. nomor_dokumen_mitra (2nd Nomor line below it, null if absent)\n"
+                . 'Return strict JSON only: {"nomor_dokumen_polinema": str|null, "nomor_dokumen_mitra": str|null}'
+            : 'Read the handwritten or printed document number(s) near the top of page 1. Return JSON: {"nomor_dokumen_polinema": str|null, "nomor_dokumen_mitra": str|null}';
+
+        if ($this->isUsingQwen()) {
+            return (new QwenOcrClient())->requestJson($repairPrompt, [$cropped]);
+        }
+
+        $apiKey = config('services.gemini.api_key');
+        if (empty($apiKey)) {
+            return ['success' => false, 'error' => 'Konfigurasi API atau gambar tidak tersedia.'];
+        }
 
         $payload = [
             'contents' => [
                 [
                     'parts' => [
-                        [
-                            'text' => 'Read the handwritten or printed document number(s) near the top of page 1. Return JSON: {"nomor_dokumen_polinema": str|null, "nomor_dokumen_mitra": str|null}',
-                        ],
+                        ['text' => $repairPrompt],
                         [
                             'inline_data' => [
                                 'mime_type' => $cropped['mime_type'],
@@ -331,6 +367,57 @@ class GeminiOcrService
     }
 
     /**
+     * Calculate end date (YYYY-MM-DD) deterministically from Indonesian duration clauses
+     * such as "jangka waktu 5 (lima) tahun" or "berlaku selama 6 (enam) bulan" when AI returns null.
+     */
+    public function computeEndDateFromDurationText(string $rawText, \Carbon\Carbon|string $startDate): ?string
+    {
+        try {
+            $base = $startDate instanceof \Carbon\Carbon
+                ? $startDate->copy()
+                : \Carbon\Carbon::parse((string) $startDate);
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        $normalized = preg_replace('/\s+/u', ' ', trim($rawText));
+        if (!is_string($normalized) || $normalized === '') {
+            return null;
+        }
+
+        $wordToNum = [
+            'satu' => 1, 'dua' => 2, 'tiga' => 3, 'empat' => 4, 'lima' => 5,
+            'enam' => 6, 'tujuh' => 7, 'delapan' => 8, 'sembilan' => 9, 'sepuluh' => 10,
+            'sebelas' => 11, 'dua belas' => 12,
+        ];
+
+        $qty = null;
+        $unit = null;
+
+        // 1. Numeric duration after duration keywords: "jangka waktu 5 (lima) tahun", "berlaku selama 3 tahun"
+        if (preg_match('/(?:jangka\s+waktu|masa\s+berlaku|berlaku|selama)\s+(?:(?!(?:tahun|bulan|hari)\b)\S+\s+){0,5}?(\d{1,3})\s*(?:\([^)]{1,30}\)\s*)?(tahun|bulan|hari)\b/iu', $normalized, $m)) {
+            $qty = (int) $m[1];
+            $unit = strtolower($m[2]);
+        } elseif (preg_match('/(?:jangka\s+waktu|masa\s+berlaku|berlaku|selama)\s+(?:(?!(?:tahun|bulan|hari)\b)\S+\s+){0,5}?(dua\s+belas|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas)\s+(tahun|bulan|hari)\b/iu', $normalized, $m)) {
+            // 2. Spelled-out number without digits: "berlaku selama lima tahun"
+            $wordKey = strtolower((string) preg_replace('/\s+/', ' ', trim($m[1])));
+            $qty = $wordToNum[$wordKey] ?? null;
+            $unit = strtolower($m[2]);
+        }
+
+        if ($qty === null || $qty <= 0 || $unit === null) {
+            return null;
+        }
+
+        return match ($unit) {
+            'tahun' => $qty <= 25 ? $base->addYears($qty)->format('Y-m-d') : null,
+            'bulan' => $qty <= 120 ? $base->addMonths($qty)->format('Y-m-d') : null,
+            'hari' => $qty <= 1095 ? $base->addDays($qty)->format('Y-m-d') : null,
+            default => null,
+        };
+    }
+
+    /**
      * Resolve cooperation scope ('Dalam Negeri' vs 'Luar Negeri') from matched Indonesian
      * province/city or explicit country metadata so domestic titles with "Internasional" aren't misclassified.
      */
@@ -357,12 +444,41 @@ class GeminiOcrService
     }
 
     /**
-     * Builds a token-efficient JSON extraction prompt for Indonesian cooperation documents.
+     * Builds a token-efficient JSON extraction prompt tailored to the active AI driver (Qwen vs Gemini).
      */
     protected function buildExtractionPrompt(string $filename = ''): string
     {
         $kategoriMap = $this->formatCompactMap(\App\Models\MasterMitraIku::pluck('kategori', 'id')->toArray());
         $bidangMap = $this->formatCompactMap(\App\Models\MasterKegiatan::pluck('bidang_kerjasama', 'id')->toArray());
+
+        if ($this->isUsingQwen()) {
+            $prompt = "Extract Indonesian cooperation document (MoU/MoA/PKS/SPK/LoC/LoI/IA/Report) to JSON (null if absent). Use exact separate keys:\n"
+                . "- nomor_dokumen_polinema: string or null (1st doc number at top, usually contains PL2, or Surat Tugas)\n"
+                . "- nomor_dokumen_mitra: string or null (2nd doc number for partner; null for reports)\n"
+                . "- tanggal_awal: YYYY-MM-DD or null (start/signing/activity date)\n"
+                . "- tanggal_akhir: YYYY-MM-DD or null (explicit end date or calculated from duration clause e.g. 'selama 5 tahun'; if none: IA=+1 year from tanggal_awal, others=null)\n"
+                . "- judul: string or null (subject after 'TENTANG', or activity title)\n"
+                . "- nama_mitra: string or null (official partner entity name from header 'ANTARA ... DAN ...' without extra city suffix, NOT Politeknik Negeri Malang, NOT person/signatory/ketua name)\n"
+                . "- alamat_mitra: string or null (partner address)\n"
+                . "- nama_kota: string or null (partner city or kabupaten e.g. 'Kabupaten Malang' or 'Surabaya', NOT kecamatan)\n"
+                . "- nama_provinsi: string or null (partner province)\n"
+                . "- nama_negara: string or null\n"
+                . "- email_mitra: string or null (partner/PIHAK KEDUA email ONLY, NOT @polinema.ac.id)\n"
+                . "- telepon_mitra: string or null (partner/PIHAK KEDUA phone ONLY, NOT Polinema phone)\n"
+                . "- link_laporan_kegiatan: string or null (URL from 'TAUTAN/LINK DOKUMENTASI KEGIATAN', 'Link Dokumentasi', or 'Link Bukti Kegiatan' e.g. https://poline.ma/... or https://drive.google.com/...)\n"
+                . "- kategori_id: integer from [{$kategoriMap}] (1=PT/CV/UMKM/swasta, 2=univ/sekolah/nonprofit, 3=multilateral, 4=gov/BUMN/BUMD)\n"
+                . "- bidang_id: integer from [{$bidangMap}]\n"
+                . "- jenis_dokumen_id: integer (1:MoU/Nota Kesepahaman, 2:MoA, 3:PKS/Perjanjian Kerja Sama/Kerjasama, 4:IA/Implementation Arrangement, 5:SPK/Surat Perjanjian Kerja, 6:LoC/Letter of Collaboration, 7:LoI/Letter of Intent)\n"
+                . "- jenis: 'Dalam Negeri' or 'Luar Negeri' (based on partner physical location/country, NOT words like 'Internasional' in title)\n"
+                . "- prodis: array of strings (Program Studi names only, preserve D3 vs D4/Sarjana Terapan and campus suffix e.g. Kediri/Lumajang/Pamekasan, normalize D-IV/D4->'Sarjana Terapan', D-III->'D3')\n"
+                . "- jurusans: array of strings (Jurusan names only if explicitly stated, else [])\n";
+
+            if ($filename !== '') {
+                $prompt .= "Filename hint: '{$filename}' (verify acronyms e.g. SMA vs SMK).";
+            }
+
+            return $prompt;
+        }
 
         $prompt = "Extract Indonesian cooperation document (MoU/MoA/PKS/SPK/LoC/LoI/IA/Report) to JSON (null if absent). Keys:\n"
             . "- nomor_dokumen_polinema: str (1st doc number at top, usually has PL2, or Surat Tugas)\n"
@@ -372,7 +488,8 @@ class GeminiOcrService
             . "- judul: str (subject after 'TENTANG', or activity title)\n"
             . "- nama_mitra: str (partner org name)\n"
             . "- alamat_mitra,nama_kota,nama_provinsi,nama_negara: str (from doc, else official HQ knowledge)\n"
-            . "- email_mitra,telepon_mitra,link_laporan_kegiatan: str\n"
+            . "- email_mitra,telepon_mitra: str\n"
+            . "- link_laporan_kegiatan: str (URL from 'TAUTAN/LINK DOKUMENTASI KEGIATAN' or 'Link Bukti Kegiatan')\n"
             . "- kategori_id: int from [{$kategoriMap}] (1=private/UMKM, 2=nonprofit/univ, 3=multilateral, 4=gov/BUMN/BUMD)\n"
             . "- bidang_id: int from [{$bidangMap}]\n"
             . "- jenis_dokumen_id: int (1:MoU/Nota Kesepahaman, 2:MoA, 3:PKS/Perjanjian Kerja Sama/Kerjasama, 4:IA/Implementation Arrangement, 5:SPK/Surat Perjanjian Kerja, 6:LoC/Letter of Collaboration, 7:LoI/Letter of Intent)\n"
@@ -418,7 +535,8 @@ class GeminiOcrService
     }
 
     /**
-     * Strip page footers, decorative lines, and excessive whitespace from local OCR text.
+     * Strip page footers, decorative lines, and excessive whitespace from local OCR text,
+     * preserving high-value middle sections (e.g. Korespondensi / Jangka Waktu) when truncated.
      */
     public function compactOcrText(string $rawText, int $maxChars = 12000): string
     {
@@ -431,13 +549,187 @@ class GeminiOcrService
         $text = preg_replace('/\n{2,}/', "\n", (string) $text);
         $text = trim((string) $text);
 
-        if (strlen($text) > $maxChars) {
-            $headLen = (int) floor($maxChars * 0.65);
-            $tailLen = $maxChars - $headLen;
-            $text = substr($text, 0, $headLen) . "\n...\n" . substr($text, -$tailLen);
+        if (strlen($text) <= $maxChars) {
+            return $text;
         }
 
-        return $text;
+        $headLen = (int) floor($maxChars * 0.50);
+        $tailLen = (int) floor($maxChars * 0.20);
+        $middleBudget = max(0, $maxChars - $headLen - $tailLen - 10);
+
+        $middleRaw = substr($text, $headLen, max(0, strlen($text) - $headLen - $tailLen));
+        $middleKeyText = $this->extractKeyMiddleLines($middleRaw, $middleBudget);
+
+        if ($middleKeyText === '') {
+            $headLen = (int) floor($maxChars * 0.65);
+            $tailLen = $maxChars - $headLen;
+            return substr($text, 0, $headLen) . "\n...\n" . substr($text, -$tailLen);
+        }
+
+        return substr($text, 0, $headLen)
+            . "\n...\n"
+            . $middleKeyText
+            . "\n...\n"
+            . substr($text, -$tailLen);
+    }
+
+    /**
+     * Extract important blocks (Korespondensi, Jangka Waktu, Prodi, Jurusan, contact lines) from truncated middle OCR text.
+     */
+    private function extractKeyMiddleLines(string $middleText, int $budgetChars): string
+    {
+        if ($budgetChars <= 50 || trim($middleText) === '') {
+            return '';
+        }
+
+        $lines = preg_split('/\R/u', $middleText) ?: [];
+        $keepIndices = [];
+        $lineCount = count($lines);
+
+        for ($i = 0; $i < $lineCount; $i++) {
+            $line = $lines[$i];
+            if (preg_match('/\b(korespondensi)\b/i', $line)) {
+                $start = $i;
+                $end = min($lineCount - 1, $i + 14);
+            } elseif (preg_match('/\b(e[\-\s]?mail|telepon|telp)\b|@/i', $line)) {
+                $start = max(0, $i - 2);
+                $end = min($lineCount - 1, $i + 1);
+            } elseif (preg_match('/\b(jangka\s+waktu|masa\s+berlaku)\b/i', $line)) {
+                $start = $i;
+                $end = min($lineCount - 1, $i + 3);
+            } elseif (preg_match('/\b(program\s+studi|prodi|jurusan)\b/i', $line)) {
+                $start = $i;
+                $end = min($lineCount - 1, $i + 1);
+            } elseif (preg_match('/\b(tautan|dokumentasi\s+kegiatan|bukti\s+kegiatan|laporan\s+kegiatan)\b|https?:\/\//i', $line)) {
+                $start = max(0, $i - 1);
+                $end = min($lineCount - 1, $i + 2);
+            } else {
+                continue;
+            }
+
+            for ($j = $start; $j <= $end; $j++) {
+                $keepIndices[$j] = true;
+            }
+        }
+
+        if (empty($keepIndices)) {
+            return '';
+        }
+
+        ksort($keepIndices);
+        $selected = [];
+        $used = 0;
+
+        foreach (array_keys($keepIndices) as $idx) {
+            $line = trim((string) $lines[$idx]);
+            if ($line === '') {
+                continue;
+            }
+            $nextLen = strlen($line) + 1;
+            if ($used + $nextLen > $budgetChars) {
+                break;
+            }
+            $selected[] = $line;
+            $used += $nextLen;
+        }
+
+        return implode("\n", $selected);
+    }
+
+    /**
+     * Resolve and normalize an activity documentation/evidence URL from AI output or raw OCR text.
+     */
+    public function resolveActivityProofLink(?string $aiUrl, string $rawOcrText = ''): ?string
+    {
+        $fromAi = $this->normalizeActivityUrl((string) ($aiUrl ?? ''));
+        if ($fromAi !== null) {
+            return $fromAi;
+        }
+
+        if (trim($rawOcrText) === '') {
+            return null;
+        }
+
+        $lines = preg_split('/\R/u', str_replace(["\r\n", "\r"], "\n", $rawOcrText)) ?: [];
+        $lineCount = count($lines);
+
+        // 1. Prioritize lines labeled as TAUTAN / DOKUMENTASI KEGIATAN / BUKTI KEGIATAN
+        for ($i = 0; $i < $lineCount; $i++) {
+            if (! preg_match('/\b(tautan|link\s+dokumentasi|dokumentasi\s+kegiatan|bukti\s+kegiatan|laporan\s+kegiatan)\b/i', $lines[$i])) {
+                continue;
+            }
+
+            $window = trim($lines[$i] . ' ' . ($lines[$i + 1] ?? '') . ' ' . ($lines[$i + 2] ?? ''));
+            $found = $this->extractFirstActivityUrlFromSnippet($window);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        // 2. Fallback across entire OCR text for explicit URLs or known shortlinks
+        return $this->extractFirstActivityUrlFromSnippet($rawOcrText);
+    }
+
+    private function extractFirstActivityUrlFromSnippet(string $snippet): ?string
+    {
+        $prepared = preg_replace('/(https?)\s*:\s*\/\s*\/\s*/i', '$1://', $snippet) ?? $snippet;
+        $prepared = preg_replace('/(https?:\/\/[^\s\/]+)\s*\/\s*/i', '$1/', $prepared) ?? $prepared;
+
+        if (preg_match_all(
+            '/\b((?:https?:\/\/|www\.)[^\s<>"\']+|(?:poline\.ma|drive\.google\.com|docs\.google\.com|bit\.ly|s\.id|linktr\.ee)\/[^\s<>"\']+)/i',
+            $prepared,
+            $matches
+        )) {
+            foreach ($matches[1] as $rawMatch) {
+                $normalized = $this->normalizeActivityUrl($rawMatch);
+                if ($normalized !== null) {
+                    return $normalized;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function normalizeActivityUrl(string $candidate): ?string
+    {
+        $clean = trim($candidate);
+        if ($clean === '' || str_contains($clean, '@')) {
+            return null;
+        }
+
+        $clean = preg_replace('/(https?)\s*:\s*\/\s*\/\s*/i', '$1://', $clean) ?? $clean;
+        $clean = preg_replace('/\s+/', '', $clean) ?? $clean;
+        $clean = rtrim($clean, ".,;)>]}\"'");
+
+        if ($clean === '') {
+            return null;
+        }
+
+        if (! preg_match('#^https?://#i', $clean)) {
+            if (preg_match('#^(?:www\.|(?:poline\.ma|drive\.google\.com|docs\.google\.com|bit\.ly|s\.id|linktr\.ee)/)#i', $clean)) {
+                $clean = 'https://' . $clean;
+            } else {
+                return null;
+            }
+        }
+
+        if (filter_var($clean, FILTER_VALIDATE_URL) === false) {
+            return null;
+        }
+
+        $host = strtolower((string) parse_url($clean, PHP_URL_HOST));
+        $path = trim((string) parse_url($clean, PHP_URL_PATH), '/');
+        if ($host === '' || ! str_contains($host, '.')) {
+            return null;
+        }
+
+        // Ignore bare institutional landing domain without any activity path
+        if (in_array($host, ['polinema.ac.id', 'www.polinema.ac.id'], true) && $path === '') {
+            return null;
+        }
+
+        return $clean;
     }
 
     /**
@@ -473,6 +765,10 @@ class GeminiOcrService
      */
     protected function executeGeminiRequest(array $payload, string $apiKey): array
     {
+        if ($this->isUsingQwen()) {
+            return QwenOcrClient::strictCloudBlockError();
+        }
+
         try {
             $response = Http::withHeaders([
                 'Content-Type' => 'application/json',
@@ -579,7 +875,10 @@ class GeminiOcrService
             ->modalDescription('Sistem akan membaca isi berkas yang diunggah dan mengisi kolom formulir secara otomatis.')
             ->modalSubmitActionLabel('Mulai Baca Berkas')
             ->action(function ($get, $set, $livewire = null) use ($documentType) {
-                @set_time_limit(100);
+                $service = new self();
+                $isQwen = $service->isUsingQwen();
+                $driverLabel = $isQwen ? 'Qwen' : 'Gemini';
+                @set_time_limit($isQwen ? 240 : 100);
 
                 $state = $get('link_dokumen');
                 if (!$state) {
@@ -605,7 +904,6 @@ class GeminiOcrService
                 
                 \Filament\Notifications\Notification::make()->title('Memproses dokumen...')->info()->send();
                 
-                $service = new self();
                 $filenameForHint = '';
                 if ($file instanceof \Livewire\Features\SupportFileUploads\TemporaryUploadedFile) {
                     $filenameForHint = $file->getClientOriginalName();
@@ -628,11 +926,14 @@ class GeminiOcrService
 
                 $result = null;
                 $methodUsed = '';
+                $fallbackImages = !empty($localResult['first_page_image']) ? [$localResult['first_page_image']] : [];
 
                 if ($localResult['success'] && !$localResult['is_struggling'] && !empty($localResult['text'])) {
                     $firstPageImage = $localResult['first_page_image'] ?? null;
+                    $needsHandwrittenRepair = $service->hasSuspectedHandwrittenNumber($localResult['text']);
 
-                    if ($service->hasSuspectedHandwrittenNumber($localResult['text'])) {
+                    // Gemini akurat dalam 1-call multimodal, sedangkan Qwen 9B jauh lebih akurat via 2-tahap (Text-Only + Vision Crop 40% terpisah)
+                    if (!$isQwen && $needsHandwrittenRepair) {
                         $firstPageImage = $firstPageImage ?? $tesseractService->extractFirstPageImage($content, $filenameForHint);
                         if ($firstPageImage) {
                             Log::info("Hybrid OCR: Terindikasi nomor tulisan tangan/rusak di [{$localResult['source']}]. Mengirim teks + gambar halaman 1 ke Gemini Vision.");
@@ -646,26 +947,27 @@ class GeminiOcrService
                             if ($result['success']) {
                                 $methodUsed = 'hybrid_page1_vision';
                             } else {
-                                Log::warning("Hybrid OCR: Vision halaman 1 gagal, mencoba text-prompt atau multimodal PDF.");
+                                Log::warning("Hybrid OCR: Vision halaman 1 gagal, mencoba text-prompt atau multimodal fallback.");
                             }
                         }
                     }
 
                     if (!$result || !$result['success']) {
-                        Log::info("Hybrid OCR: Teks berhasil diekstrak lokal via [{$localResult['source']}]. Meneruskan teks ke Gemini text-prompt.");
+                        Log::info("Hybrid OCR: Teks berhasil diekstrak lokal via [{$localResult['source']}]. Meneruskan teks ke {$driverLabel} text-prompt.");
                         $result = $service->extractFromRawText($localResult['text'], $filenameForHint, $localResult['source']);
 
                         if ($result['success']) {
                             $methodUsed = 'hybrid';
 
-                            // Safety-net pasca-ekstraksi jika nomor Polinema hasil text-prompt masih rusak/kosong
-                            if ($service->isExtractedDocNumberMalformed($result['data']['nomor_dokumen_polinema'] ?? null)) {
+                            // Jalankan Vision micro-repair (hanya crop 40% halaman 1 tanpa teks OCR rusak) bila nomor dicurigai tulisan tangan/rusak
+                            if ($needsHandwrittenRepair || $service->isExtractedDocNumberMalformed($result['data']['nomor_dokumen_polinema'] ?? null)) {
                                 $firstPageImage = $firstPageImage ?? $tesseractService->extractFirstPageImage($content, $filenameForHint);
                                 if ($firstPageImage) {
-                                    Log::info('Hybrid OCR: Nomor Polinema hasil text-prompt rusak/kosong. Menjalankan micro-repair pada gambar halaman 1.');
+                                    Log::info("Hybrid OCR: Menjalankan {$driverLabel} Vision micro-repair pada crop 40% halaman 1.");
                                     $repaired = $service->repairDocNumbersFromImage($firstPageImage['data'], $firstPageImage['mime_type']);
                                     if ($repaired['success'] && !empty($repaired['data']['nomor_dokumen_polinema'])) {
                                         $result['data']['nomor_dokumen_polinema'] = $repaired['data']['nomor_dokumen_polinema'];
+                                        $methodUsed = 'hybrid_page1_repair';
                                     }
                                     $existingMitraNum = (string) ($result['data']['nomor_dokumen_mitra'] ?? '');
                                     $mitraNumCorrupted = $existingMitraNum === ''
@@ -674,27 +976,27 @@ class GeminiOcrService
                                         $result['data']['nomor_dokumen_mitra'] = $repaired['data']['nomor_dokumen_mitra'];
                                     }
                                 } else {
-                                    Log::info('Hybrid OCR: Nomor Polinema rusak dan gambar halaman 1 tidak tersedia, fallback ke Gemini Multimodal PDF.');
-                                    $pdfFallback = $service->extractFromPdfContent($content, $filenameForHint);
+                                    Log::info("Hybrid OCR: Nomor Polinema rusak dan gambar halaman 1 tidak tersedia, fallback ke {$driverLabel} Multimodal.");
+                                    $pdfFallback = $service->extractFromPdfContent($content, $filenameForHint, $fallbackImages);
                                     if ($pdfFallback['success']) {
                                         $result = $pdfFallback;
-                                        $methodUsed = 'gemini_multimodal';
+                                        $methodUsed = 'multimodal_fallback';
                                     }
                                 }
                             }
                         } else {
-                            Log::warning("Hybrid OCR: Gemini gagal memetakan teks lokal, beralih ke Gemini Multimodal PDF.");
+                            Log::warning("Hybrid OCR: {$driverLabel} gagal memetakan teks lokal, beralih ke {$driverLabel} Multimodal.");
                         }
                     }
                 } else {
-                    Log::info("Hybrid OCR: Tesseract kesusahan atau nonaktif (" . ($localResult['reason'] ?? 'Tidak ada teks') . "). Beralih ke Gemini Multimodal PDF.");
+                    Log::info("Hybrid OCR: Tesseract kesusahan atau nonaktif (" . ($localResult['reason'] ?? 'Tidak ada teks') . "). Beralih ke {$driverLabel} Multimodal.");
                 }
 
-                // 2. TAHAP 2: Fallback ke Gemini Multimodal PDF jika tahap lokal tidak digunakan atau gagal
+                // 2. TAHAP 2: Fallback ke Multimodal jika tahap lokal tidak digunakan atau gagal
                 if (!$result || !$result['success']) {
-                    $result = $service->extractFromPdfContent($content, $filenameForHint);
+                    $result = $service->extractFromPdfContent($content, $filenameForHint, $fallbackImages);
                     if ($result['success']) {
-                        $methodUsed = 'gemini_multimodal';
+                        $methodUsed = 'multimodal_fallback';
                     }
                 }
                 
@@ -717,8 +1019,8 @@ class GeminiOcrService
                     if (!empty($data['nomor_dokumen_mitra'])) $set('nomor_dokumen_mitra', $data['nomor_dokumen_mitra']);
 
                     // Pemetaan Tanggal Awal & Tanggal Akhir
+                    $parsedAwal = null;
                     if (!empty($data['tanggal_awal'])) {
-                        $parsedAwal = null;
                         try {
                             $rawAwal = trim((string) $data['tanggal_awal']);
                             if (preg_match('/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/', $rawAwal, $m)) {
@@ -732,10 +1034,13 @@ class GeminiOcrService
                         } catch (\Throwable $e) {
                             $set('tanggal_awal', $data['tanggal_awal']);
                         }
-
                     }
 
-                    // Tanggal Akhir: Cari & utamakan tanggal akhir yang tertera di dokumen terlebih dahulu
+                    // Tanggal Akhir: Prioritaskan tanggal eksplisit AI -> hitung dari klausul durasi OCR -> fallback 1 tahun IA
+                    $computedEndFromDuration = (empty($data['tanggal_akhir']) && !empty($localResult['text']) && ($parsedAwal || !empty($data['tanggal_awal'])))
+                        ? $service->computeEndDateFromDurationText((string) $localResult['text'], $parsedAwal ?? $data['tanggal_awal'])
+                        : null;
+
                     if (!empty($data['tanggal_akhir'])) {
                         try {
                             $rawAkhir = trim((string) $data['tanggal_akhir']);
@@ -750,8 +1055,10 @@ class GeminiOcrService
                         } catch (\Throwable $e) {
                             $set('tanggal_akhir', $data['tanggal_akhir']);
                         }
+                    } elseif ($computedEndFromDuration !== null) {
+                        $set('tanggal_akhir', $computedEndFromDuration);
                     } elseif ($isDetectedAsIa && !empty($data['tanggal_awal'])) {
-                        // Jika di dokumen IA tidak tertera tanggal akhir, baru gunakan fallback standar 1 tahun
+                        // Jika di dokumen IA tidak tertera tanggal akhir maupun durasi, gunakan fallback standar 1 tahun
                         if ($parsedAwal) {
                             $set('tanggal_akhir', $parsedAwal->copy()->addYear()->format('Y-m-d'));
                         } else {
@@ -762,7 +1069,14 @@ class GeminiOcrService
                     }
 
                     if (!empty($data['judul'])) $set('judul', $data['judul']);
-                    if (!empty($data['link_laporan_kegiatan'])) $set('link_laporan_kegiatan', $data['link_laporan_kegiatan']);
+                    $activityProofLink = $service->resolveActivityProofLink(
+                        isset($data['link_laporan_kegiatan']) ? (string) $data['link_laporan_kegiatan'] : null,
+                        (string) ($localResult['text'] ?? '')
+                    );
+                    if ($activityProofLink !== null) {
+                        $set('link_laporan_kegiatan', $activityProofLink);
+                        $set('bukti_kegiatan', $activityProofLink);
+                    }
                     if (!empty($data['bidang_id'])) $set('bidang_id', $data['bidang_id']);
 
                     $user = \Illuminate\Support\Facades\Auth::user();
@@ -861,45 +1175,26 @@ class GeminiOcrService
                     $set('jenis', $resolvedScope);
 
                     if (!empty($data['nama_mitra'])) {
-                        $normalizedInput = trim(str_ireplace([' & ', ' dan ', ' pt ', ' cv '], ' ', ' ' . $data['nama_mitra'] . ' '));
-                        $mitra = \App\Models\Mitra::query()->where('nama_mitra', 'like', '%' . $data['nama_mitra'] . '%')->first();
-                        
-                        if (!$mitra) {
-                            $allMitras = \App\Models\Mitra::select('id', 'nama_mitra')->get();
-                            $bestMatch = null;
-                            $highestSimilarity = 0;
-                            
-                            $cleanInput = preg_replace('/[^a-z0-9]/', '', strtolower(str_ireplace([' & ', ' dan ', 'pt ', 'cv ', 'universitas ', 'institut ', 'politeknik '], '', $data['nama_mitra'])));
+                        $mitra = $service->findMatchingMitra(
+                            (string) $data['nama_mitra'],
+                            !empty($data['nama_kota']) ? (string) $data['nama_kota'] : null
+                        );
 
-                            if (strlen($cleanInput) > 3) {
-                                foreach ($allMitras as $m) {
-                                    $cleanDb = preg_replace('/[^a-z0-9]/', '', strtolower(str_ireplace([' & ', ' dan ', 'pt ', 'cv ', 'universitas ', 'institut ', 'politeknik '], '', $m->nama_mitra)));
-                                    
-                                    if (strlen($cleanDb) > 3) {
-                                        preg_match_all('/\d+/', $cleanInput, $inputNums);
-                                        preg_match_all('/\d+/', $cleanDb, $dbNums);
-                                        
-                                        if (!empty($inputNums[0]) || !empty($dbNums[0])) {
-                                            if ($inputNums[0] !== $dbNums[0]) {
-                                                continue;
-                                            }
-                                        }
-
-                                        similar_text($cleanInput, $cleanDb, $percent);
-                                        if ($percent > $highestSimilarity) {
-                                            $highestSimilarity = $percent;
-                                            $bestMatch = $m;
-                                        }
-                                    }
-                                }
-
-                                if ($highestSimilarity >= 85 && $bestMatch) {
-                                    $mitra = \App\Models\Mitra::find($bestMatch->id);
-                                }
+                        if ($mitra) {
+                            $updatedFields = $service->fillMissingMitraFields(
+                                $mitra,
+                                $data,
+                                $extractedNegaraId,
+                                $extractedProvinsiId,
+                                $extractedKotaId
+                            );
+                            if (!empty($updatedFields)) {
+                                \Filament\Notifications\Notification::make()
+                                    ->title('Data kontak mitra dilengkapi otomatis: ' . implode(', ', $updatedFields))
+                                    ->info()
+                                    ->send();
                             }
-                        }
-
-                        if (!$mitra) {
+                        } else {
                             $mitra = \App\Models\Mitra::create([
                                 'nama_mitra' => $data['nama_mitra'],
                                 'alamat' => $data['alamat_mitra'] ?? null,
@@ -1231,5 +1526,149 @@ class GeminiOcrService
         }
 
         return null;
+    }
+
+    /**
+     * Find an existing Mitra using exact/LIKE lookup, city-suffix stripping,
+     * bidirectional prefix containment, and fuzzy similarity (>= 85%).
+     */
+    public function findMatchingMitra(string $rawName, ?string $cityHint = null): ?\App\Models\Mitra
+    {
+        $rawName = trim($rawName);
+        if ($rawName === '') {
+            return null;
+        }
+
+        $withoutCity = $this->stripTrailingCityFromMitra($rawName, $cityHint);
+        $candidates = array_values(array_unique(array_filter([$rawName, $withoutCity])));
+
+        foreach ($candidates as $candidate) {
+            $direct = \App\Models\Mitra::query()
+                ->where('nama_mitra', 'like', '%' . $candidate . '%')
+                ->orderByRaw('LENGTH(nama_mitra) ASC')
+                ->first();
+
+            if ($direct) {
+                return $direct;
+            }
+        }
+
+        $normVariants = array_values(array_unique(array_filter(
+            array_map(fn (string $name): string => $this->normalizeMitraName($name), $candidates),
+            fn (string $norm): bool => strlen($norm) > 3
+        )));
+
+        if (empty($normVariants)) {
+            return null;
+        }
+
+        $allMitras = \App\Models\Mitra::select('id', 'nama_mitra')->get();
+        $bestMatch = null;
+        $highestScore = 0.0;
+
+        foreach ($allMitras as $m) {
+            $cleanDb = $this->normalizeMitraName((string) $m->nama_mitra);
+            if (strlen($cleanDb) <= 3) {
+                continue;
+            }
+
+            preg_match_all('/\d+/', $cleanDb, $dbNums);
+
+            foreach ($normVariants as $cleanInput) {
+                preg_match_all('/\d+/', $cleanInput, $inputNums);
+                if (!empty($inputNums[0]) || !empty($dbNums[0])) {
+                    if ($inputNums[0] !== $dbNums[0]) {
+                        continue;
+                    }
+                }
+
+                if ($cleanInput === $cleanDb) {
+                    return \App\Models\Mitra::find($m->id);
+                }
+
+                // Bidirectional prefix match (e.g. "bimbinganbelajarhimalaya" vs "bimbinganbelajarhimalayamojokerto")
+                $minLen = min(strlen($cleanInput), strlen($cleanDb));
+                if ($minLen >= 10 && (str_starts_with($cleanInput, $cleanDb) || str_starts_with($cleanDb, $cleanInput))) {
+                    $score = 95.0;
+                } else {
+                    similar_text($cleanInput, $cleanDb, $score);
+                }
+
+                if ($score > $highestScore) {
+                    $highestScore = (float) $score;
+                    $bestMatch = $m;
+                }
+            }
+        }
+
+        return ($highestScore >= 85.0 && $bestMatch)
+            ? \App\Models\Mitra::find($bestMatch->id)
+            : null;
+    }
+
+    /**
+     * Enrich only empty/missing contact and location attributes on an existing Mitra.
+     *
+     * @return array<int, string> List of field labels that were populated.
+     */
+    public function fillMissingMitraFields(
+        \App\Models\Mitra $mitra,
+        array $data,
+        ?int $negaraId,
+        ?int $provinsiId,
+        ?int $kotaId
+    ): array {
+        $isEmpty = static fn ($val): bool => $val === null || trim((string) $val) === '' || trim((string) $val) === '-';
+
+        $candidates = [
+            'alamat' => ['value' => $data['alamat_mitra'] ?? null, 'label' => 'alamat'],
+            'email' => ['value' => $data['email_mitra'] ?? null, 'label' => 'email'],
+            'telepon' => ['value' => $data['telepon_mitra'] ?? null, 'label' => 'telepon'],
+            'negara_id' => ['value' => $negaraId, 'label' => 'negara'],
+            'provinsi_id' => ['value' => $provinsiId, 'label' => 'provinsi'],
+            'kota_id' => ['value' => $kotaId, 'label' => 'kota'],
+            'kategori_id' => ['value' => $data['kategori_id'] ?? null, 'label' => 'kategori'],
+        ];
+
+        $updatedLabels = [];
+        foreach ($candidates as $column => $spec) {
+            if ($isEmpty($mitra->{$column}) && !$isEmpty($spec['value'])) {
+                $mitra->{$column} = $spec['value'];
+                $updatedLabels[] = $spec['label'];
+            }
+        }
+
+        if (!empty($updatedLabels)) {
+            $mitra->save();
+        }
+
+        return $updatedLabels;
+    }
+
+    private function stripTrailingCityFromMitra(string $name, ?string $cityHint): string
+    {
+        $trimmed = trim($name);
+        if ($cityHint === null || trim($cityHint) === '') {
+            return $trimmed;
+        }
+
+        $cityCore = trim((string) preg_replace('/^(kota|kabupaten|kab\.?)\s+/i', '', trim($cityHint)));
+        if ($cityCore === '') {
+            return $trimmed;
+        }
+
+        $stripped = preg_replace('/[\s,\-]+(?:(?:kota|kabupaten|kab\.?|cabang)\s+)?' . preg_quote($cityCore, '/') . '$/iu', '', $trimmed);
+        return trim((string) $stripped);
+    }
+
+    private function normalizeMitraName(string $name): string
+    {
+        $stripped = str_ireplace(
+            [' & ', ' dan ', 'pt ', 'cv ', 'ud ', 'universitas ', 'institut ', 'politeknik '],
+            ' ',
+            ' ' . $name . ' '
+        );
+
+        return (string) preg_replace('/[^a-z0-9]/', '', strtolower($stripped));
     }
 }

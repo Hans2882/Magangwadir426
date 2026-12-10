@@ -180,14 +180,12 @@ async function recognizeWithTesseract(sources, onProgress) {
                 const percent = 30 + Math.round(overall * 48); // 30% .. 78%
                 onProgress?.(
                     percent,
-                    `Menjalankan OCR browser (Halaman ${activeIndex + 1}/${total} - ${Math.round(m.progress * 100)}%)...`,
-                    'Tahap 2 dari 4: OCR Browser (Tesseract.js)'
+                    `Membaca halaman ${activeIndex + 1}/${total} (${Math.round(m.progress * 100)}%)...`
                 );
             } else if (m && m.status && typeof m.progress === 'number') {
                 onProgress?.(
                     24 + Math.round(m.progress * 6),
-                    `Menyiapkan mesin OCR (${m.status})...`,
-                    'Tahap 2 dari 4: Memuat Tesseract.js'
+                    `Menyiapkan pembacaan dokumen...`
                 );
             }
         },
@@ -215,7 +213,7 @@ async function recognizeWithTesseract(sources, onProgress) {
  * and invoke Tesseract.js only if digital text is missing/scanned.
  */
 async function processPdfFile(file, onProgress) {
-    onProgress?.(10, 'Memuat PDF.js di browser...', 'Tahap 1 dari 4: Membaca berkas PDF');
+    onProgress?.(10, 'Memuat berkas PDF...');
     const pdfjs = await loadPdfJs();
 
     const buffer = await file.arrayBuffer();
@@ -233,7 +231,7 @@ async function processPdfFile(file, onProgress) {
     let firstPageCanvas = null;
 
     try {
-        onProgress?.(18, `Membaca teks digital (${pageLimit} halaman)...`, 'Tahap 1 dari 4: Ekstraksi PDF.js');
+        onProgress?.(18, `Membaca teks (${pageLimit} halaman)...`);
 
         for (let pageNum = 1; pageNum <= pageLimit; pageNum++) {
             const page = await pdf.getPage(pageNum);
@@ -256,7 +254,7 @@ async function processPdfFile(file, onProgress) {
         const digitalQuality = evaluateTextQuality(combinedDigitalText);
 
         if (!digitalQuality.isStruggling) {
-            onProgress?.(80, 'Teks PDF digital berhasil dibaca...', 'Tahap 3 dari 4: Mengirim ke AI');
+            onProgress?.(80, 'Memproses data dokumen...');
             return {
                 text: combinedDigitalText,
                 source: 'pdfjs_digital',
@@ -276,8 +274,7 @@ async function processPdfFile(file, onProgress) {
             for (let pageNum = 2; pageNum <= pageLimit; pageNum++) {
                 onProgress?.(
                     22 + Math.round((pageNum / pageLimit) * 6),
-                    `Merender halaman scan ${pageNum}/${pageLimit}...`,
-                    'Tahap 2 dari 4: Menyiapkan Citra Scan'
+                    `Menyiapkan halaman ${pageNum}/${pageLimit}...`
                 );
                 const page = await pdf.getPage(pageNum);
                 const canvas = await renderPdfPageToCanvas(page, OCR_MAX_WIDTH);
@@ -307,7 +304,7 @@ async function processPdfFile(file, onProgress) {
  * Process a direct image File (PNG/JPG/WEBP) client-side with Tesseract.js.
  */
 async function processImageFile(file, onProgress) {
-    onProgress?.(18, 'Memuat gambar untuk OCR browser...', 'Tahap 1 dari 4: Membaca Gambar');
+    onProgress?.(18, 'Memuat berkas gambar...');
 
     const objectUrl = URL.createObjectURL(file);
     const canvas = document.createElement('canvas');
@@ -405,7 +402,7 @@ export async function processAndUpload(file, options = {}) {
             ? await processPdfFile(file, onProgress)
             : await processImageFile(file, onProgress);
 
-        onProgress?.(82, 'Mengirim teks hasil OCR browser ke AI...', 'Tahap 3 dari 4: Pemetaan AI');
+        onProgress?.(82, 'Memproses data dokumen...');
 
         const response = await fetch(endpoint, {
             method: 'POST',
@@ -431,7 +428,7 @@ export async function processAndUpload(file, options = {}) {
         return { usedClientOcr: true, source: extracted.source };
     } catch (error) {
         console.warn('SimkermaClientOcr: Fallback ke server karena gagal OCR client-side:', error);
-        onProgress?.(25, 'OCR browser dilewati, melanjutkan pemrosesan di server...', 'Tahap 2 dari 4: Fallback Server');
+        onProgress?.(25, 'Melanjutkan pemrosesan dokumen...');
         return { usedClientOcr: false, error: error?.message || String(error) };
     }
 }

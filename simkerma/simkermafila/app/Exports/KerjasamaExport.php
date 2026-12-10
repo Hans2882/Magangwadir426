@@ -12,7 +12,9 @@ use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class KerjasamaExport implements
     FromQuery,
@@ -25,9 +27,12 @@ class KerjasamaExport implements
 
     protected Builder $query;
 
-    public function __construct(Builder $query)
+    protected bool $includeEvidence;
+
+    public function __construct(Builder $query, bool $includeEvidence = false)
     {
         $this->query = $query;
+        $this->includeEvidence = $includeEvidence;
     }
 
     public function query(): Builder
@@ -54,56 +59,7 @@ class KerjasamaExport implements
          * ============================================================
          */
 
-        $link = '';
-
-        $documentPath = (string) ($item->link_dokumen ?? '');
-
-        if ($documentPath !== '' && $documentPath !== '-') {
-            try {
-                /*
-                 * Jika sudah berupa URL, gunakan langsung.
-                 */
-                if (str_starts_with($documentPath, 'http')) {
-                    $link = $documentPath;
-                } else {
-                    /*
-                     * Jika berupa path Google Drive,
-                     * ubah menjadi URL view Google Drive.
-                     */
-                    /** @var FilesystemAdapter $googleDisk */
-                    $googleDisk = Storage::disk('google');
-
-                    /** @var \Masbug\Flysystem\GoogleDriveAdapter $googleDriveAdapter */
-                    $googleDriveAdapter = $googleDisk->getAdapter();
-
-                    $driveUrl = (string) $googleDriveAdapter->getUrl(
-                        $documentPath
-                    );
-
-                    $queryString = parse_url(
-                        $driveUrl,
-                        PHP_URL_QUERY
-                    );
-
-                    parse_str(
-                        is_string($queryString)
-                            ? $queryString
-                            : '',
-                        $query
-                    );
-
-                    if (!empty($query['id'])) {
-                        $link = "https://drive.google.com/file/d/{$query['id']}/view";
-                    }
-                }
-            } catch (\Throwable $e) {
-                /*
-                 * Jika gagal mendapatkan URL,
-                 * export tetap dilanjutkan tanpa link.
-                 */
-                $link = '';
-            }
-        }
+        $link = $this->resolveDocumentUrl($item->link_dokumen ?? null);
 
         /*
          * ============================================================
@@ -148,11 +104,11 @@ class KerjasamaExport implements
 
         /*
          * ============================================================
-         * STANDAR 13 KOLOM TETAP (ZERO SHIFTING)
+         * STANDAR KOLOM TETAP (ZERO SHIFTING)
          * ============================================================
          */
 
-        return [
+        $row = [
             $jenisDokumen !== '' ? $jenisDokumen : '-',
             $item->judul ?? '-',
             $item->mitra?->nama_mitra ?? '-',
@@ -167,14 +123,57 @@ class KerjasamaExport implements
             $item->status ?? '-',
             $link,
         ];
+
+        if ($this->includeEvidence) {
+            $rawEvidence = trim((string) ($item->bukti_kegiatan ?: ($item->link_laporan_kegiatan ?? '')));
+            $row[] = $this->resolveDocumentUrl($rawEvidence);
+        }
+
+        return $row;
     }
 
     /**
-     * Heading Excel (13 Kolom Tetap).
+     * Resolve raw HTTP URL or Google Drive path into a clickable web URL.
+     */
+    protected function resolveDocumentUrl(?string $rawPath): string
+    {
+        $path = trim((string) ($rawPath ?? ''));
+        if ($path === '' || $path === '-') {
+            return '';
+        }
+
+        if (str_starts_with($path, 'http')) {
+            return $path;
+        }
+
+        try {
+            /** @var FilesystemAdapter $googleDisk */
+            $googleDisk = Storage::disk('google');
+
+            /** @var \Masbug\Flysystem\GoogleDriveAdapter $googleDriveAdapter */
+            $googleDriveAdapter = $googleDisk->getAdapter();
+
+            $driveUrl = (string) $googleDriveAdapter->getUrl($path);
+            $queryString = parse_url($driveUrl, PHP_URL_QUERY);
+
+            parse_str(is_string($queryString) ? $queryString : '', $query);
+
+            if (! empty($query['id'])) {
+                return "https://drive.google.com/file/d/{$query['id']}/view";
+            }
+        } catch (\Throwable $e) {
+            return '';
+        }
+
+        return '';
+    }
+
+    /**
+     * Heading Excel (13 Kolom Tetap, +1 Kolom Bukti Kegiatan khusus IA).
      */
     public function headings(): array
     {
-        return [
+        $headings = [
             'Jenis Dokumen',
             'Judul',
             'Nama Mitra',
@@ -189,6 +188,12 @@ class KerjasamaExport implements
             'Status',
             'Dokumen',
         ];
+
+        if ($this->includeEvidence) {
+            $headings[] = 'Bukti Kegiatan';
+        }
+
+        return $headings;
     }
 
     /**
@@ -198,138 +203,69 @@ class KerjasamaExport implements
     {
         return [
             AfterSheet::class => function (AfterSheet $event) {
-
                 $sheet = $event->sheet->getDelegate();
 
                 $highestRow = $sheet->getHighestRow();
                 $highestColumn = $sheet->getHighestColumn();
 
-                /*
-                 * ====================================================
-                 * CARI KOLOM DOKUMEN
-                 * ====================================================
-                 */
+                $this->applyHyperlinkColumn($sheet, 'Dokumen', $highestRow, 'Lihat PDF');
 
-                $documentColumn = null;
-
-                foreach (
-                    $sheet->rangeToArray(
-                        "A1:{$highestColumn}1",
-                        null,
-                        true,
-                        false
-                    )[0] as $index => $heading
-                ) {
-                    if ($heading === 'Dokumen') {
-
-                        $documentColumn =
-                            \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(
-                                $index + 1
-                            );
-
-                        break;
-                    }
+                if ($this->includeEvidence) {
+                    $this->applyHyperlinkColumn($sheet, 'Bukti Kegiatan', $highestRow, 'Lihat Bukti');
                 }
-
-                /*
-                 * ====================================================
-                 * HYPERLINK "LIHAT PDF"
-                 * ====================================================
-                 */
-
-                if ($documentColumn) {
-
-                    for ($row = 2; $row <= $highestRow; $row++) {
-
-                        $url = $sheet
-                            ->getCell("{$documentColumn}{$row}")
-                            ->getValue();
-
-                        if (is_string($url) && str_starts_with($url, 'http')) {
-
-                            /*
-                             * Ubah isi cell menjadi "Lihat PDF".
-                             */
-                            $sheet->setCellValue(
-                                "{$documentColumn}{$row}",
-                                'Lihat PDF'
-                            );
-
-                            /*
-                             * Tambahkan hyperlink.
-                             */
-                            $sheet
-                                ->getCell("{$documentColumn}{$row}")
-                                ->getHyperlink()
-                                ->setUrl($url);
-
-                            /*
-                             * Underline.
-                             */
-                            $sheet
-                                ->getStyle("{$documentColumn}{$row}")
-                                ->getFont()
-                                ->setUnderline(true);
-
-                            /*
-                             * Warna hyperlink.
-                             */
-                            $sheet
-                                ->getStyle("{$documentColumn}{$row}")
-                                ->getFont()
-                                ->getColor()
-                                ->setARGB('FF0000FF');
-                        } elseif (empty($url) || $url === '-') {
-                            $sheet->setCellValue(
-                                "{$documentColumn}{$row}",
-                                '-'
-                            );
-                        }
-                    }
-                }
-
-                /*
-                 * ====================================================
-                 * WRAP TEXT
-                 * ====================================================
-                 */
 
                 $sheet
-                    ->getStyle(
-                        "A1:{$highestColumn}{$highestRow}"
-                    )
+                    ->getStyle("A1:{$highestColumn}{$highestRow}")
                     ->getAlignment()
                     ->setWrapText(true);
 
-                /*
-                 * ====================================================
-                 * VERTICAL ALIGN TOP
-                 * ====================================================
-                 */
-
                 $sheet
-                    ->getStyle(
-                        "A1:{$highestColumn}{$highestRow}"
-                    )
+                    ->getStyle("A1:{$highestColumn}{$highestRow}")
                     ->getAlignment()
-                    ->setVertical(
-                        Alignment::VERTICAL_TOP
-                    );
-
-                /*
-                 * ====================================================
-                 * AUTO HEIGHT ROW
-                 * ====================================================
-                 */
+                    ->setVertical(Alignment::VERTICAL_TOP);
 
                 for ($row = 2; $row <= $highestRow; $row++) {
-
-                    $sheet
-                        ->getRowDimension($row)
-                        ->setRowHeight(-1);
+                    $sheet->getRowDimension($row)->setRowHeight(-1);
                 }
             },
         ];
+    }
+
+    /**
+     * Format URL values in a named column into clickable Excel hyperlinks.
+     */
+    protected function applyHyperlinkColumn(
+        Worksheet $sheet,
+        string $headingName,
+        int $highestRow,
+        string $linkLabel
+    ): void {
+        $highestColumn = $sheet->getHighestColumn();
+        $targetColumn = null;
+
+        foreach ($sheet->rangeToArray("A1:{$highestColumn}1", null, true, false)[0] as $index => $heading) {
+            if ($heading === $headingName) {
+                $targetColumn = Coordinate::stringFromColumnIndex($index + 1);
+                break;
+            }
+        }
+
+        if (! $targetColumn) {
+            return;
+        }
+
+        for ($row = 2; $row <= $highestRow; $row++) {
+            $url = $sheet->getCell("{$targetColumn}{$row}")->getValue();
+
+            if (is_string($url) && str_starts_with($url, 'http')) {
+                $sheet->setCellValue("{$targetColumn}{$row}", $linkLabel);
+                $sheet->getCell("{$targetColumn}{$row}")->getHyperlink()->setUrl($url);
+                $sheet->getStyle("{$targetColumn}{$row}")->getFont()->setUnderline(true);
+                $sheet->getStyle("{$targetColumn}{$row}")->getFont()->getColor()->setARGB('FF0000FF');
+            } elseif (empty($url) || $url === '-') {
+                $sheet->setCellValue("{$targetColumn}{$row}", '-');
+            }
+        }
     }
 
     /**
@@ -337,7 +273,7 @@ class KerjasamaExport implements
      */
     public function columnWidths(): array
     {
-        return [
+        $widths = [
             'A' => 20, // Jenis Dokumen
             'B' => 50, // Judul
             'C' => 35, // Nama Mitra
@@ -352,5 +288,11 @@ class KerjasamaExport implements
             'L' => 15, // Status
             'M' => 15, // Dokumen
         ];
+
+        if ($this->includeEvidence) {
+            $widths['N'] = 25; // Bukti Kegiatan
+        }
+
+        return $widths;
     }
 }

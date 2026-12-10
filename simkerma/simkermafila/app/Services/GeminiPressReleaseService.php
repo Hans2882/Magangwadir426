@@ -109,12 +109,6 @@ class GeminiPressReleaseService
      */
     public function extractFromText(string $articleText, string $titleHint = ''): array
     {
-        $apiKey = config('services.gemini.api_key');
-        if (empty($apiKey)) {
-            Log::error('Gemini API Key is missing.');
-            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
-        }
-
         if (empty($articleText)) {
             return ['success' => false, 'error' => 'Teks artikel berita kosong.'];
         }
@@ -132,6 +126,43 @@ class GeminiPressReleaseService
 
         $kategoriMap = $formatMap(MasterMitraIku::pluck('kategori', 'id')->toArray());
         $bidangMap = $formatMap(MasterKegiatan::pluck('bidang_kerjasama', 'id')->toArray());
+
+        $isQwen = QwenOcrClient::shouldUseQwen();
+
+        if ($isQwen) {
+            $prompt = "Extract Polinema Indonesian news/press release into JSON (null if absent). Use exact separate keys:\n"
+                . "- judul: string or null (concise event/news headline)\n"
+                . "- tanggal_awal: YYYY-MM-DD or null (event/publication date)\n"
+                . "- tanggal_akhir: YYYY-MM-DD or null (if multi-day/duration stated, else null)\n"
+                . "- nama_mitra: string or null (external partner organization collaborating with Polinema, NOT person name; null if purely internal)\n"
+                . "- alamat_mitra: string or null\n"
+                . "- nama_provinsi: string or null\n"
+                . "- nama_kota: string or null (city or kabupaten)\n"
+                . "- nama_negara: string or null (default 'Indonesia')\n"
+                . "- kategori_id: integer or null from [{$kategoriMap}] (null if no external partner)\n"
+                . "- bidang_id: integer or null from [{$bidangMap}]\n"
+                . "- jenis: 'Dalam Negeri' or 'Luar Negeri' (based on partner location, NOT words like 'Internasional')\n"
+                . "- prodis: array of strings (Prodi names only, D-IV/D4->'Sarjana Terapan', D-III->'D3', S-I->'S1')\n"
+                . "- jurusans: array of strings (Jurusan names if mentioned, else [])\n";
+
+            if ($titleHint !== '') {
+                $prompt .= "Title hint: '{$titleHint}'.\n";
+            }
+
+            $cleanArticle = trim((string) preg_replace('/\s+/u', ' ', $articleText));
+
+            return (new QwenOcrClient())->requestJson($prompt . "\nARTICLE:\n" . $cleanArticle);
+        }
+
+        if (config('services.qwen.strict', true)) {
+            return QwenOcrClient::strictCloudBlockError();
+        }
+
+        $apiKey = config('services.gemini.api_key');
+        if (empty($apiKey)) {
+            Log::error('Gemini API Key is missing.');
+            return ['success' => false, 'error' => 'API Key Gemini belum diatur di server (.env).'];
+        }
 
         $prompt = "Extract Polinema Indonesian news/press release into JSON (null if absent). Keys:\n"
             . "- judul: str (concise event/news headline)\n"
@@ -273,7 +304,7 @@ class GeminiPressReleaseService
                 }
 
                 Notification::make()
-                    ->title('Menganalisis Berita via Gemini AI...')
+                    ->title('Menganalisis Berita dengan AI...')
                     ->info()
                     ->send();
 

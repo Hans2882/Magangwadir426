@@ -35,6 +35,20 @@ return [
         ],
     ],
 
+    'ai_ocr' => [
+        'driver' => env('AI_OCR_DRIVER', 'qwen'),
+    ],
+
+    'qwen' => [
+        'strict'   => env('QWEN_STRICT_MODE', true),
+        'protocol' => env('QWEN_PROTOCOL', 'ollama'),
+        'base_url' => env('QWEN_API_BASE_URL', 'http://127.0.0.1:11434'),
+        'api_key'  => env('QWEN_API_KEY'),
+        'model'    => env('QWEN_MODEL', 'qwen3.5:9b'),
+        'timeout'  => (int) env('QWEN_TIMEOUT', 120),
+        'num_ctx'  => (int) env('QWEN_NUM_CTX', 8192),
+    ],
+
     'gemini' => [
         'api_key' => env('GEMINI_API_KEY'),
     ],

@@ -5,8 +5,11 @@ namespace App\Livewire\Landing;
 use Livewire\Component;
 use App\Models\Kerjasama;
 use App\Models\KuisionerKepuasan;
+use App\Models\MasterJurusan;
+use App\Models\MasterMitraIku;
 use App\Models\MasterProgramStudi;
 use App\Models\Mitra;
+use App\Models\Negara;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Validate;
 use Livewire\WithPagination;
@@ -19,6 +22,13 @@ class LandingPage extends Component
     public string $activeTab = 'caseStudies';
     public string $search = '';
 
+    public string $mitraKategori = '';
+    public string $mitraNegara = '';
+    public string $mitraStatus = 'AKTIF';
+    public string $mitraCakupan = '';
+    public array $mitraJurusans = [];
+    public array $mitraProdis = [];
+
     public ?string $caseStudyYear = '';
     public ?string $caseStudyDateFrom = '';
     public ?string $caseStudyDateTo = '';
@@ -28,39 +38,87 @@ class LandingPage extends Component
     public ?string $pressReleaseDateTo = '';
 
     /**
-     * Master checkbox: tampilkan/sembunyikan SEMUA kontak semua mitra.
-     * true  = tampilkan semua
-     * false = sembunyikan semua
+     * Toggle visibilitas kontak mitra — dipisah per role.
+     * true  = kontak ditampilkan untuk role tersebut
+     * false = kontak disembunyikan dari role tersebut
      */
-    public bool $allContactsVisible = false;
+    public bool $showContactForMahasiswa = false;
+    public bool $showContactForDosen = false;
 
     public function mount(): void
     {
-        $this->allContactsVisible = ! Mitra::query()
-            ->where(function ($q) {
-                $q->where('tampilkan_telepon', false)
-                  ->orWhere('tampilkan_email', false)
-                  ->orWhere('tampilkan_alamat', false);
-            })
+        // Inisialisasi state toggle berdasarkan data di DB.
+        $this->showContactForMahasiswa = Mitra::query()
+            ->where('tampilkan_kontak_mahasiswa', true)
+            ->exists();
+
+        $this->showContactForDosen = Mitra::query()
+            ->where('tampilkan_kontak_dosen', true)
             ->exists();
     }
 
     /**
-     * Dipanggil otomatis oleh Livewire saat $allContactsVisible berubah.
+     * Cek apakah user yang login adalah Admin Panel.
      */
-    public function updatedAllContactsVisible($value): void
+    private function isAdminPanelUser(): bool
     {
-        abort_unless(auth()->check() && !auth()->user()->isMahasiswa(), 403);
+        return auth()->user()?->isAdmin() ?? false;
+    }
+
+    /**
+     * Deteksi role user yang login: admin / dosen / mahasiswa / guest / user.
+     * Sesuaikan dengan sistem role Anda bila berbeda (Spatie, custom, dll).
+     */
+    private function currentUserRole(): string
+    {
+        $user = auth()->user();
+        if (! $user) return 'guest';
+        if ($user->isAdmin()) return 'admin';
+
+        if (method_exists($user, 'hasRole')) {
+            if ($user->hasRole('dosen')) return 'dosen';
+            if ($user->hasRole('mahasiswa')) return 'mahasiswa';
+        }
+        if (method_exists($user, 'isDosen') && $user->isDosen()) return 'dosen';
+        if (method_exists($user, 'isMahasiswa') && $user->isMahasiswa()) return 'mahasiswa';
+
+        $role = strtolower((string) ($user->role ?? ''));
+        if (in_array($role, ['dosen', 'lecturer'], true)) return 'dosen';
+        if (in_array($role, ['mahasiswa', 'student'], true)) return 'mahasiswa';
+
+        return 'user';
+    }
+
+    /**
+     * Dipanggil otomatis saat $showContactForMahasiswa berubah.
+     */
+    public function updatedShowContactForMahasiswa($value): void
+    {
+        abort_unless($this->isAdminPanelUser(), 403);
 
         Mitra::query()->update([
-            'tampilkan_telepon' => (bool) $value,
-            'tampilkan_email'   => (bool) $value,
-            'tampilkan_alamat'  => (bool) $value,
+            'tampilkan_kontak_mahasiswa' => (bool) $value,
         ]);
 
         session()->flash('success', $value
-            ? 'Semua data kontak mitra berhasil ditampilkan kembali.'
-            : 'Semua data kontak mitra berhasil disembunyikan dari landing page.');
+            ? 'Kontak mitra berhasil DITAMPILKAN untuk Mahasiswa.'
+            : 'Kontak mitra berhasil DISEMBUNYIKAN dari Mahasiswa.');
+    }
+
+    /**
+     * Dipanggil otomatis saat $showContactForDosen berubah.
+     */
+    public function updatedShowContactForDosen($value): void
+    {
+        abort_unless($this->isAdminPanelUser(), 403);
+
+        Mitra::query()->update([
+            'tampilkan_kontak_dosen' => (bool) $value,
+        ]);
+
+        session()->flash('success', $value
+            ? 'Kontak mitra berhasil DITAMPILKAN untuk Dosen.'
+            : 'Kontak mitra berhasil DISEMBUNYIKAN dari Dosen.');
     }
 
     public function resetCaseStudyFilters(): void
@@ -82,19 +140,52 @@ class LandingPage extends Component
         $this->resetPage();
     }
 
-    // Survey Properties
+    public function updated($property): void
+    {
+        if (in_array($property, [
+            'mitraKategori',
+            'mitraNegara',
+            'mitraStatus',
+            'mitraCakupan',
+            'mitraJurusans',
+            'mitraProdis',
+        ], true)) {
+            $this->resetPage();
+        }
+
+        if ($property === 'mitraJurusans') {
+            $this->mitraProdis = [];
+        }
+
+        if ($property === 'mitraCakupan' && $this->mitraCakupan === 'dalam_negeri') {
+            $this->mitraNegara = '';
+        }
+    }
+
+    public function resetMitraFilters(): void
+    {
+        $this->mitraKategori = '';
+        $this->mitraNegara = '';
+        $this->mitraStatus = 'AKTIF';
+        $this->mitraCakupan = '';
+        $this->mitraJurusans = [];
+        $this->mitraProdis = [];
+        $this->resetPage();
+    }
+
+    // ========================= SURVEY =========================
     #[Validate('required')]
     public string $surveyNama = '';
-    
+
     #[Validate('required')]
     public string $surveyJabatan = '';
-    
+
     #[Validate('required')]
     public string $surveyInstansi = '';
-    
+
     #[Validate('required|email')]
     public string $surveyEmail = '';
-    
+
     #[Validate('required')]
     public string $surveyTelepon = '';
 
@@ -107,28 +198,28 @@ class LandingPage extends Component
 
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyKomunikasi = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyProses = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyBantuan = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveySdmProfesionalisme = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyHarapan = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyManfaat = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyKembali = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyImplementasi = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyLaporan = null;
 
@@ -137,40 +228,40 @@ class LandingPage extends Component
 
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyEtika = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyKepemimpinan = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyEtosKerja = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyKomunikasiAlumni = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyKerjasamaTim = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyKeahlianBidangIlmu = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyKeahlianBidangIlmuTerapan = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyBahasaAsing = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyTeknologiInformasi = null;
-    
+
     #[Validate('required|integer|min:1|max:5')]
     public ?int $surveyPengembanganDiri = null;
 
     #[Validate('required|string')]
     public string $surveySaranKerjasama = '';
-    
+
     #[Validate('required|string')]
     public string $surveySaranAlumni = '';
-    
+
     #[Validate('required|string')]
     public string $surveyProgramStudiAlumni = '';
 
@@ -391,18 +482,102 @@ class LandingPage extends Component
             ->pluck('nama_prodi', 'id')
             ->toArray();
 
+        $mitraKategoriOptions = MasterMitraIku::orderBy('kategori')
+            ->pluck('kategori', 'id')
+            ->toArray();
+
+        $mitraNegaraOptions = Negara::orderBy('nama_negara')
+            ->pluck('nama_negara', 'id')
+            ->toArray();
+
+        $mitraJurusanOptions = MasterJurusan::orderBy('nama_jurusan')
+            ->pluck('nama_jurusan', 'id')
+            ->toArray();
+
+        $mitraProdiQuery = MasterProgramStudi::query()->orderBy('nama_prodi');
+        if ($this->mitraJurusans !== []) {
+            $mitraProdiQuery->whereIn('jurusan_id', $this->mitraJurusans);
+        }
+        $mitraProdiOptions = $mitraProdiQuery->pluck('nama_prodi', 'id')->toArray();
+
         $mitras = Mitra::with(['negara', 'kategori'])
             ->when($this->search, function ($query) {
                 $query->where('nama_mitra', 'like', '%' . $this->search . '%');
             })
             ->whereHas('kerjasamas', function ($query) {
-                $query->where(function ($q) {
-                    $q->whereNull('tanggal_akhir')
-                      ->orWhereDate('tanggal_akhir', '>=', now());
+                $query->where('jenis_dokumen_id', 1)
+                    ->when($this->mitraStatus === 'AKTIF', function ($statusQuery) {
+                        $statusQuery->where(function ($dates) {
+                            $dates->whereNull('tanggal_akhir')
+                                ->orWhereDate('tanggal_akhir', '>=', now());
+                        });
+                    })
+                    ->when($this->mitraStatus === 'BERAKHIR', function ($statusQuery) {
+                        $statusQuery->whereDate('tanggal_akhir', '<', now());
+                    });
+            })
+            ->when($this->mitraCakupan === 'dalam_negeri', function ($query) {
+                $query->where(function ($countryQuery) {
+                    $countryQuery->whereNull('negara_id')
+                        ->orWhere('negara_id', '<', 1);
+                });
+            })
+            ->when($this->mitraCakupan === 'luar_negeri', fn ($query) => $query->where('negara_id', '>=', 1))
+            ->when($this->mitraKategori !== '', fn ($query) => $query->where('kategori_id', $this->mitraKategori))
+            ->when($this->mitraNegara !== '' && $this->mitraCakupan !== 'dalam_negeri', fn ($query) => $query->where('negara_id', $this->mitraNegara))
+            ->when($this->mitraJurusans !== [] || $this->mitraProdis !== [], function ($query) {
+                $jurusans = $this->mitraJurusans;
+                $prodis = $this->mitraProdis;
+
+                $query->where(function ($departmentQuery) use ($jurusans, $prodis) {
+                    $departmentQuery->whereHas('kerjasamas', function ($kerjasamaQuery) use ($jurusans, $prodis) {
+                        $kerjasamaQuery->whereIn('jenis_dokumen_id', [2, 3, 4, 5, 6])
+                            ->when($this->mitraStatus === 'AKTIF', function ($statusQuery) {
+                                $statusQuery->where(function ($dates) {
+                                    $dates->whereNull('tanggal_akhir')
+                                        ->orWhereDate('tanggal_akhir', '>=', now());
+                                });
+                            })
+                            ->when($this->mitraStatus === 'BERAKHIR', fn ($statusQuery) => $statusQuery->whereDate('tanggal_akhir', '<', now()))
+                            ->where(function ($scopeQuery) use ($jurusans, $prodis) {
+                                if ($jurusans !== []) {
+                                    $scopeQuery->whereHas('jurusans', fn ($relationQuery) => $relationQuery->whereIn('master_jurusans.id', $jurusans))
+                                        ->orWhereHas('prodis', fn ($relationQuery) => $relationQuery->whereIn('master_program_studi.jurusan_id', $jurusans));
+                                }
+
+                                if ($prodis !== []) {
+                                    if ($jurusans !== []) {
+                                        $scopeQuery->orWhereHas('prodis', fn ($relationQuery) => $relationQuery->whereIn('master_program_studi.id', $prodis));
+                                    } else {
+                                        $scopeQuery->whereHas('prodis', fn ($relationQuery) => $relationQuery->whereIn('master_program_studi.id', $prodis));
+                                    }
+                                }
+                            });
+                    })->orWhereHas('kerjasamas', function ($institutionQuery) {
+                        $institutionQuery->whereIn('jenis_dokumen_id', [1, 7])
+                            ->when($this->mitraStatus === 'AKTIF', function ($statusQuery) {
+                                $statusQuery->where(function ($dates) {
+                                    $dates->whereNull('tanggal_akhir')
+                                        ->orWhereDate('tanggal_akhir', '>=', now());
+                                });
+                            })
+                            ->when($this->mitraStatus === 'BERAKHIR', fn ($statusQuery) => $statusQuery->whereDate('tanggal_akhir', '<', now()));
+                    });
                 });
             })
             ->orderBy('nama_mitra')
             ->paginate(10);
+
+        // ====== Tentukan visibilitas kolom kontak berdasarkan role ======
+        $isAdminPanel = $this->isAdminPanelUser();
+        $role = $this->currentUserRole();
+
+        $showContactColumns = match ($role) {
+            'admin'     => true,                              // admin selalu lihat
+            'dosen'     => $this->showContactForDosen,        // dosen sesuai toggle
+            'mahasiswa' => $this->showContactForMahasiswa,    // mahasiswa sesuai toggle
+            default     => false,                             // guest / user lain: sembunyikan
+        };
 
         return view('livewire.landing.landing-page', [
             'caseStudies' => $caseStudies,
@@ -412,7 +587,13 @@ class LandingPage extends Component
             'pressReleaseCount' => $pressReleaseCount,
             'pressReleaseYears' => $pressReleaseYears,
             'programStudiOptions' => $programStudiOptions,
+            'mitraKategoriOptions' => $mitraKategoriOptions,
+            'mitraNegaraOptions' => $mitraNegaraOptions,
+            'mitraJurusanOptions' => $mitraJurusanOptions,
+            'mitraProdiOptions' => $mitraProdiOptions,
             'mitras' => $mitras,
+            'isAdminPanel' => $isAdminPanel,
+            'showContactColumns' => $showContactColumns,
         ]);
     }
 }
