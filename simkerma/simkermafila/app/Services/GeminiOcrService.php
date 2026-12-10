@@ -465,7 +465,7 @@ class GeminiOcrService
                 . "- nama_negara: string or null\n"
                 . "- email_mitra: string or null (partner/PIHAK KEDUA email ONLY, NOT @polinema.ac.id)\n"
                 . "- telepon_mitra: string or null (partner/PIHAK KEDUA phone ONLY, NOT Polinema phone)\n"
-                . "- link_laporan_kegiatan: string or null\n"
+                . "- link_laporan_kegiatan: string or null (URL from 'TAUTAN/LINK DOKUMENTASI KEGIATAN', 'Link Dokumentasi', or 'Link Bukti Kegiatan' e.g. https://poline.ma/... or https://drive.google.com/...)\n"
                 . "- kategori_id: integer from [{$kategoriMap}] (1=PT/CV/UMKM/swasta, 2=univ/sekolah/nonprofit, 3=multilateral, 4=gov/BUMN/BUMD)\n"
                 . "- bidang_id: integer from [{$bidangMap}]\n"
                 . "- jenis_dokumen_id: integer (1:MoU/Nota Kesepahaman, 2:MoA, 3:PKS/Perjanjian Kerja Sama/Kerjasama, 4:IA/Implementation Arrangement, 5:SPK/Surat Perjanjian Kerja, 6:LoC/Letter of Collaboration, 7:LoI/Letter of Intent)\n"
@@ -488,7 +488,8 @@ class GeminiOcrService
             . "- judul: str (subject after 'TENTANG', or activity title)\n"
             . "- nama_mitra: str (partner org name)\n"
             . "- alamat_mitra,nama_kota,nama_provinsi,nama_negara: str (from doc, else official HQ knowledge)\n"
-            . "- email_mitra,telepon_mitra,link_laporan_kegiatan: str\n"
+            . "- email_mitra,telepon_mitra: str\n"
+            . "- link_laporan_kegiatan: str (URL from 'TAUTAN/LINK DOKUMENTASI KEGIATAN' or 'Link Bukti Kegiatan')\n"
             . "- kategori_id: int from [{$kategoriMap}] (1=private/UMKM, 2=nonprofit/univ, 3=multilateral, 4=gov/BUMN/BUMD)\n"
             . "- bidang_id: int from [{$bidangMap}]\n"
             . "- jenis_dokumen_id: int (1:MoU/Nota Kesepahaman, 2:MoA, 3:PKS/Perjanjian Kerja Sama/Kerjasama, 4:IA/Implementation Arrangement, 5:SPK/Surat Perjanjian Kerja, 6:LoC/Letter of Collaboration, 7:LoI/Letter of Intent)\n"
@@ -599,6 +600,9 @@ class GeminiOcrService
             } elseif (preg_match('/\b(program\s+studi|prodi|jurusan)\b/i', $line)) {
                 $start = $i;
                 $end = min($lineCount - 1, $i + 1);
+            } elseif (preg_match('/\b(tautan|dokumentasi\s+kegiatan|bukti\s+kegiatan|laporan\s+kegiatan)\b|https?:\/\//i', $line)) {
+                $start = max(0, $i - 1);
+                $end = min($lineCount - 1, $i + 2);
             } else {
                 continue;
             }
@@ -630,6 +634,102 @@ class GeminiOcrService
         }
 
         return implode("\n", $selected);
+    }
+
+    /**
+     * Resolve and normalize an activity documentation/evidence URL from AI output or raw OCR text.
+     */
+    public function resolveActivityProofLink(?string $aiUrl, string $rawOcrText = ''): ?string
+    {
+        $fromAi = $this->normalizeActivityUrl((string) ($aiUrl ?? ''));
+        if ($fromAi !== null) {
+            return $fromAi;
+        }
+
+        if (trim($rawOcrText) === '') {
+            return null;
+        }
+
+        $lines = preg_split('/\R/u', str_replace(["\r\n", "\r"], "\n", $rawOcrText)) ?: [];
+        $lineCount = count($lines);
+
+        // 1. Prioritize lines labeled as TAUTAN / DOKUMENTASI KEGIATAN / BUKTI KEGIATAN
+        for ($i = 0; $i < $lineCount; $i++) {
+            if (! preg_match('/\b(tautan|link\s+dokumentasi|dokumentasi\s+kegiatan|bukti\s+kegiatan|laporan\s+kegiatan)\b/i', $lines[$i])) {
+                continue;
+            }
+
+            $window = trim($lines[$i] . ' ' . ($lines[$i + 1] ?? '') . ' ' . ($lines[$i + 2] ?? ''));
+            $found = $this->extractFirstActivityUrlFromSnippet($window);
+            if ($found !== null) {
+                return $found;
+            }
+        }
+
+        // 2. Fallback across entire OCR text for explicit URLs or known shortlinks
+        return $this->extractFirstActivityUrlFromSnippet($rawOcrText);
+    }
+
+    private function extractFirstActivityUrlFromSnippet(string $snippet): ?string
+    {
+        $prepared = preg_replace('/(https?)\s*:\s*\/\s*\/\s*/i', '$1://', $snippet) ?? $snippet;
+        $prepared = preg_replace('/(https?:\/\/[^\s\/]+)\s*\/\s*/i', '$1/', $prepared) ?? $prepared;
+
+        if (preg_match_all(
+            '/\b((?:https?:\/\/|www\.)[^\s<>"\']+|(?:poline\.ma|drive\.google\.com|docs\.google\.com|bit\.ly|s\.id|linktr\.ee)\/[^\s<>"\']+)/i',
+            $prepared,
+            $matches
+        )) {
+            foreach ($matches[1] as $rawMatch) {
+                $normalized = $this->normalizeActivityUrl($rawMatch);
+                if ($normalized !== null) {
+                    return $normalized;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function normalizeActivityUrl(string $candidate): ?string
+    {
+        $clean = trim($candidate);
+        if ($clean === '' || str_contains($clean, '@')) {
+            return null;
+        }
+
+        $clean = preg_replace('/(https?)\s*:\s*\/\s*\/\s*/i', '$1://', $clean) ?? $clean;
+        $clean = preg_replace('/\s+/', '', $clean) ?? $clean;
+        $clean = rtrim($clean, ".,;)>]}\"'");
+
+        if ($clean === '') {
+            return null;
+        }
+
+        if (! preg_match('#^https?://#i', $clean)) {
+            if (preg_match('#^(?:www\.|(?:poline\.ma|drive\.google\.com|docs\.google\.com|bit\.ly|s\.id|linktr\.ee)/)#i', $clean)) {
+                $clean = 'https://' . $clean;
+            } else {
+                return null;
+            }
+        }
+
+        if (filter_var($clean, FILTER_VALIDATE_URL) === false) {
+            return null;
+        }
+
+        $host = strtolower((string) parse_url($clean, PHP_URL_HOST));
+        $path = trim((string) parse_url($clean, PHP_URL_PATH), '/');
+        if ($host === '' || ! str_contains($host, '.')) {
+            return null;
+        }
+
+        // Ignore bare institutional landing domain without any activity path
+        if (in_array($host, ['polinema.ac.id', 'www.polinema.ac.id'], true) && $path === '') {
+            return null;
+        }
+
+        return $clean;
     }
 
     /**
@@ -969,7 +1069,14 @@ class GeminiOcrService
                     }
 
                     if (!empty($data['judul'])) $set('judul', $data['judul']);
-                    if (!empty($data['link_laporan_kegiatan'])) $set('link_laporan_kegiatan', $data['link_laporan_kegiatan']);
+                    $activityProofLink = $service->resolveActivityProofLink(
+                        isset($data['link_laporan_kegiatan']) ? (string) $data['link_laporan_kegiatan'] : null,
+                        (string) ($localResult['text'] ?? '')
+                    );
+                    if ($activityProofLink !== null) {
+                        $set('link_laporan_kegiatan', $activityProofLink);
+                        $set('bukti_kegiatan', $activityProofLink);
+                    }
                     if (!empty($data['bidang_id'])) $set('bidang_id', $data['bidang_id']);
 
                     $user = \Illuminate\Support\Facades\Auth::user();

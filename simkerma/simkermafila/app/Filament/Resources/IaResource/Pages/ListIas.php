@@ -88,7 +88,7 @@ class ListIAs extends ListRecords
                         ]);
 
                     return Excel::download(
-                        new KerjasamaExport($query),
+                        new KerjasamaExport($query, includeEvidence: true),
                         'Data_IA.xlsx'
                     );
                 }),
