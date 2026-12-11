@@ -625,9 +625,6 @@ class KerjasamaController extends Controller
             'bukti_kegiatan' =>
                 $document->bukti_kegiatan,
 
-            'link_laporan_kegiatan' =>
-                $document->link_laporan_kegiatan,
-
             /*
             |--------------------------------------------------------------------------
             | PARENT DOCUMENT

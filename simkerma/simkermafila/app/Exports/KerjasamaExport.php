@@ -125,7 +125,7 @@ class KerjasamaExport implements
         ];
 
         if ($this->includeEvidence) {
-            $rawEvidence = trim((string) ($item->bukti_kegiatan ?: ($item->link_laporan_kegiatan ?? '')));
+            $rawEvidence = trim((string) ($item->bukti_kegiatan ?? ''));
             $row[] = $this->resolveDocumentUrl($rawEvidence);
         }
 
