@@ -35,6 +35,29 @@ class MitraResource extends Resource
         return (bool) ($user?->isMahasiswa() || $user?->isDosen());
     }
 
+    /**
+     * Cek apakah user berhak melihat informasi kontak mitra (telepon/email/alamat)
+     * sesuai pengaturan visibilitas per role di Landing Page.
+     */
+    public static function canViewContactForRecord(?Mitra $record = null): bool
+    {
+        $user = \Illuminate\Support\Facades\Auth::user();
+
+        if ($user?->isMahasiswa()) {
+            return $record
+                ? (bool) $record->tampilkan_kontak_mahasiswa
+                : Mitra::query()->where('tampilkan_kontak_mahasiswa', true)->exists();
+        }
+
+        if ($user?->isDosen()) {
+            return $record
+                ? (bool) $record->tampilkan_kontak_dosen
+                : Mitra::query()->where('tampilkan_kontak_dosen', true)->exists();
+        }
+
+        return true;
+    }
+
     public static function canViewAny(): bool
     {
         return parent::canViewAny();
@@ -203,14 +226,17 @@ class MitraResource extends Resource
                     ->color('primary'),
                 Tables\Columns\TextColumn::make('telepon')
                     ->label('No. Telepon')
-                    ->default('-'),
+                    ->default('-')
+                    ->visible(fn (): bool => static::canViewContactForRecord()),
                 Tables\Columns\TextColumn::make('email')
                     ->label('Email')
-                    ->default('-'),
+                    ->default('-')
+                    ->visible(fn (): bool => static::canViewContactForRecord()),
                 Tables\Columns\TextColumn::make('alamat')
                     ->label('Alamat')
                     ->limit(40)
-                    ->default('-'),
+                    ->default('-')
+                    ->visible(fn (): bool => static::canViewContactForRecord()),
             ])
             ->actions([
                 \Filament\Actions\ViewAction::make(),
@@ -262,11 +288,21 @@ class MitraResource extends Resource
                         ->default('-')
                         ->badge()
                         ->color('primary'),
-                    \Filament\Infolists\Components\TextEntry::make('telepon')->label('No. Telepon')->default('-'),
-                    \Filament\Infolists\Components\TextEntry::make('email')->label('Email')->default('-'),
+                    \Filament\Infolists\Components\TextEntry::make('telepon')
+                        ->label('No. Telepon')
+                        ->default('-')
+                        ->visible(fn (?Mitra $record): bool => static::canViewContactForRecord($record)),
+                    \Filament\Infolists\Components\TextEntry::make('email')
+                        ->label('Email')
+                        ->default('-')
+                        ->visible(fn (?Mitra $record): bool => static::canViewContactForRecord($record)),
                     \Filament\Infolists\Components\TextEntry::make('qs_rank')->label('QS Rank')->default('-')
                         ->visible(fn ($record) => $record->negara_id >= 1),
-                    \Filament\Infolists\Components\TextEntry::make('alamat')->label('Alamat')->default('-')->columnSpanFull(),
+                    \Filament\Infolists\Components\TextEntry::make('alamat')
+                        ->label('Alamat')
+                        ->default('-')
+                        ->columnSpanFull()
+                        ->visible(fn (?Mitra $record): bool => static::canViewContactForRecord($record)),
                     \Filament\Infolists\Components\TextEntry::make('kotaModel.nama_kota')->label('Kota')->default('-'),
                     \Filament\Infolists\Components\TextEntry::make('provinsiModel.nama_provinsi')->label('Provinsi')->default('-'),
                 ])

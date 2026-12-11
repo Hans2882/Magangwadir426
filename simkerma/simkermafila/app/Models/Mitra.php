@@ -22,6 +22,8 @@ class Mitra extends Model
         'tampilkan_telepon',
         'tampilkan_email',
         'tampilkan_alamat',
+        'tampilkan_kontak_mahasiswa',
+        'tampilkan_kontak_dosen',
         'kota',
         'provinsi',
         'provinsi_id',
@@ -34,6 +36,25 @@ class Mitra extends Model
 
     protected static function booted(): void
     {
+        // Pertahankan status visibilitas kontak global saat mitra baru ditambahkan.
+        static::creating(function (Mitra $mitra): void {
+            if (! static::query()->exists()) {
+                return;
+            }
+
+            if ($mitra->tampilkan_kontak_mahasiswa === null) {
+                $mitra->tampilkan_kontak_mahasiswa = static::query()
+                    ->where('tampilkan_kontak_mahasiswa', true)
+                    ->exists();
+            }
+
+            if ($mitra->tampilkan_kontak_dosen === null) {
+                $mitra->tampilkan_kontak_dosen = static::query()
+                    ->where('tampilkan_kontak_dosen', true)
+                    ->exists();
+            }
+        });
+
         static::deleting(function (Mitra $mitra) {
             $details = $mitra->getRelatedDataSummary();
             if (!empty($details)) {

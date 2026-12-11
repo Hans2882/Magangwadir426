@@ -18,7 +18,7 @@ class ListMitras extends ListRecords
 {
     protected static string $resource = MitraResource::class;
 
-    protected ?bool $cachedAllContactsVisible = null;
+    protected ?bool $cachedRoleContactsVisible = null;
 
     public function isMahasiswaUser(): bool
     {
@@ -35,21 +35,22 @@ class ListMitras extends ListRecords
         return ! $this->isMahasiswaUser() && ! $this->isDosenUser();
     }
 
-    public function areAllContactsVisible(): bool
+    public function canViewContactsForCurrentRole(): bool
     {
-        if ($this->cachedAllContactsVisible !== null) {
-            return $this->cachedAllContactsVisible;
+        if ($this->cachedRoleContactsVisible !== null) {
+            return $this->cachedRoleContactsVisible;
         }
 
-        $this->cachedAllContactsVisible = ! Mitra::query()
-            ->where(function (Builder $q): void {
-                $q->where('tampilkan_telepon', false)
-                    ->orWhere('tampilkan_email', false)
-                    ->orWhere('tampilkan_alamat', false);
-            })
-            ->exists();
+        return $this->cachedRoleContactsVisible = MitraResource::canViewContactForRecord();
+    }
 
-        return $this->cachedAllContactsVisible;
+    public function isContactColumnVisible(): bool
+    {
+        if ($this->isMahasiswaUser()) {
+            return $this->canViewContactsForCurrentRole();
+        }
+
+        return $this->activeTab !== 'luar_negeri' && $this->canViewContactsForCurrentRole();
     }
 
     protected function getHeaderActions(): array
@@ -206,30 +207,18 @@ class ListMitras extends ListRecords
                 Tables\Columns\TextColumn::make('telepon')
                     ->label('No. Telepon')
                     ->default('-')
-                    ->visible(
-                        fn ($livewire) => $livewire->isMahasiswaUser()
-                            ? $livewire->areAllContactsVisible()
-                            : ($livewire->activeTab !== 'luar_negeri')
-                    ),
+                    ->visible(fn ($livewire): bool => $livewire->isContactColumnVisible()),
 
                 Tables\Columns\TextColumn::make('email')
                     ->label('Email')
                     ->default('-')
-                    ->visible(
-                        fn ($livewire) => $livewire->isMahasiswaUser()
-                            ? $livewire->areAllContactsVisible()
-                            : ($livewire->activeTab !== 'luar_negeri')
-                    ),
+                    ->visible(fn ($livewire): bool => $livewire->isContactColumnVisible()),
 
                 Tables\Columns\TextColumn::make('alamat')
                     ->label('Alamat')
                     ->limit(40)
                     ->default('-')
-                    ->visible(
-                        fn ($livewire) => $livewire->isMahasiswaUser()
-                            ? $livewire->areAllContactsVisible()
-                            : ($livewire->activeTab !== 'luar_negeri')
-                    ),
+                    ->visible(fn ($livewire): bool => $livewire->isContactColumnVisible()),
             ])
 
             ->actions([
