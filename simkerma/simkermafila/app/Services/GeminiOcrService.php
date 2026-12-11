@@ -465,7 +465,7 @@ class GeminiOcrService
                 . "- nama_negara: string or null\n"
                 . "- email_mitra: string or null (partner/PIHAK KEDUA email ONLY, NOT @polinema.ac.id)\n"
                 . "- telepon_mitra: string or null (partner/PIHAK KEDUA phone ONLY, NOT Polinema phone)\n"
-                . "- link_laporan_kegiatan: string or null (URL from 'TAUTAN/LINK DOKUMENTASI KEGIATAN', 'Link Dokumentasi', or 'Link Bukti Kegiatan' e.g. https://poline.ma/... or https://drive.google.com/...)\n"
+                . "- bukti_kegiatan: string or null (URL from 'TAUTAN/LINK DOKUMENTASI KEGIATAN', 'Link Dokumentasi', or 'Link Bukti Kegiatan' e.g. https://poline.ma/... or https://drive.google.com/...)\n"
                 . "- kategori_id: integer from [{$kategoriMap}] (1=PT/CV/UMKM/swasta, 2=univ/sekolah/nonprofit, 3=multilateral, 4=gov/BUMN/BUMD)\n"
                 . "- bidang_id: integer from [{$bidangMap}]\n"
                 . "- jenis_dokumen_id: integer (1:MoU/Nota Kesepahaman, 2:MoA, 3:PKS/Perjanjian Kerja Sama/Kerjasama, 4:IA/Implementation Arrangement, 5:SPK/Surat Perjanjian Kerja, 6:LoC/Letter of Collaboration, 7:LoI/Letter of Intent)\n"
@@ -489,7 +489,7 @@ class GeminiOcrService
             . "- nama_mitra: str (partner org name)\n"
             . "- alamat_mitra,nama_kota,nama_provinsi,nama_negara: str (from doc, else official HQ knowledge)\n"
             . "- email_mitra,telepon_mitra: str\n"
-            . "- link_laporan_kegiatan: str (URL from 'TAUTAN/LINK DOKUMENTASI KEGIATAN' or 'Link Bukti Kegiatan')\n"
+            . "- bukti_kegiatan: str (URL from 'TAUTAN/LINK DOKUMENTASI KEGIATAN' or 'Link Bukti Kegiatan')\n"
             . "- kategori_id: int from [{$kategoriMap}] (1=private/UMKM, 2=nonprofit/univ, 3=multilateral, 4=gov/BUMN/BUMD)\n"
             . "- bidang_id: int from [{$bidangMap}]\n"
             . "- jenis_dokumen_id: int (1:MoU/Nota Kesepahaman, 2:MoA, 3:PKS/Perjanjian Kerja Sama/Kerjasama, 4:IA/Implementation Arrangement, 5:SPK/Surat Perjanjian Kerja, 6:LoC/Letter of Collaboration, 7:LoI/Letter of Intent)\n"
@@ -1069,12 +1069,12 @@ class GeminiOcrService
                     }
 
                     if (!empty($data['judul'])) $set('judul', $data['judul']);
+                    $rawProofLink = $data['bukti_kegiatan'] ?? $data['link_laporan_kegiatan'] ?? null;
                     $activityProofLink = $service->resolveActivityProofLink(
-                        isset($data['link_laporan_kegiatan']) ? (string) $data['link_laporan_kegiatan'] : null,
+                        $rawProofLink !== null ? (string) $rawProofLink : null,
                         (string) ($localResult['text'] ?? '')
                     );
                     if ($activityProofLink !== null) {
-                        $set('link_laporan_kegiatan', $activityProofLink);
                         $set('bukti_kegiatan', $activityProofLink);
                     }
                     if (!empty($data['bidang_id'])) $set('bidang_id', $data['bidang_id']);
