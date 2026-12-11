@@ -437,81 +437,133 @@
                 @endif
             </div>
 
-            <table class="glass-table">
-                <thead>
-                    <tr>
-                        <th>Nama Mitra</th>
-                        <th>Negara</th>
-                        <th>Kategori</th>
-                        <th>QS Rank</th>
-                        @if ($showContactColumns)
-                            <th>Telepon</th>
-                            <th>Email</th>
-                            <th>Alamat</th>
-                        @endif
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($mitras as $mitra)
+            <div class="table-scroll">
+                <table class="glass-table">
+                    <thead>
                         <tr>
-                            <td>
-                                <div class="mitra-name-cell">
-                                    <i data-lucide="building" class="icon-md text-muted"></i>
-                                    <span class="font-semibold">{{ $mitra->nama_mitra_display }}</span>
-                                </div>
-                            </td>
-                            <td>
-                                <div class="country-cell">
-                                    <i data-lucide="map-pin" class="icon-sm"></i>
-                                    {{ $mitra->negara ? $mitra->negara->nama_negara : 'Indonesia' }}
-                                </div>
-                            </td>
-                            <td>
-                                @if ($mitra->kategori)
-                                    <span class="badge badge-kategori">{{ $mitra->kategori->kategori }}</span>
-                                @else
-                                    -
-                                @endif
-                            </td>
-                            <td>
-                                {{ $mitra->qs_rank ? '#' . $mitra->qs_rank : '-' }}
-                            </td>
-
+                            <th aria-sort="{{ $mitraSortBy === 'nama_mitra' ? ($mitraSortDir === 'asc' ? 'ascending' : 'descending') : 'none' }}">
+                                <button type="button" wire:click="sortMitraBy('nama_mitra')"
+                                    class="table-sort-btn {{ $mitraSortBy === 'nama_mitra' ? 'is-active' : '' }}">
+                                    <span>Nama Mitra</span>
+                                    <svg class="sort-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                        @if ($mitraSortBy === 'nama_mitra' && $mitraSortDir === 'asc')
+                                            <path d="M8 4l3.5 4.5h-7L8 4z" />
+                                        @elseif ($mitraSortBy === 'nama_mitra' && $mitraSortDir === 'desc')
+                                            <path d="M8 12L4.5 7.5h7L8 12z" />
+                                        @else
+                                            <path d="M8 3.5l3 3.5H5l3-3.5zm0 9l-3-3.5h6l-3 3.5z" opacity="0.5" />
+                                        @endif
+                                    </svg>
+                                </button>
+                            </th>
+                            <th aria-sort="{{ $mitraSortBy === 'negara' ? ($mitraSortDir === 'asc' ? 'ascending' : 'descending') : 'none' }}">
+                                <button type="button" wire:click="sortMitraBy('negara')"
+                                    class="table-sort-btn {{ $mitraSortBy === 'negara' ? 'is-active' : '' }}">
+                                    <span>Negara</span>
+                                    <svg class="sort-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                        @if ($mitraSortBy === 'negara' && $mitraSortDir === 'asc')
+                                            <path d="M8 4l3.5 4.5h-7L8 4z" />
+                                        @elseif ($mitraSortBy === 'negara' && $mitraSortDir === 'desc')
+                                            <path d="M8 12L4.5 7.5h7L8 12z" />
+                                        @else
+                                            <path d="M8 3.5l3 3.5H5l3-3.5zm0 9l-3-3.5h6l-3 3.5z" opacity="0.5" />
+                                        @endif
+                                    </svg>
+                                </button>
+                            </th>
+                            <th>Kategori</th>
+                            <th aria-sort="{{ $mitraSortBy === 'qs_rank' ? ($mitraSortDir === 'asc' ? 'ascending' : 'descending') : 'none' }}">
+                                <button type="button" wire:click="sortMitraBy('qs_rank')"
+                                    class="table-sort-btn {{ $mitraSortBy === 'qs_rank' ? 'is-active' : '' }}">
+                                    <span>QS Rank</span>
+                                    <svg class="sort-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                                        @if ($mitraSortBy === 'qs_rank' && $mitraSortDir === 'asc')
+                                            <path d="M8 4l3.5 4.5h-7L8 4z" />
+                                        @elseif ($mitraSortBy === 'qs_rank' && $mitraSortDir === 'desc')
+                                            <path d="M8 12L4.5 7.5h7L8 12z" />
+                                        @else
+                                            <path d="M8 3.5l3 3.5H5l3-3.5zm0 9l-3-3.5h6l-3 3.5z" opacity="0.5" />
+                                        @endif
+                                    </svg>
+                                </button>
+                            </th>
                             @if ($showContactColumns)
-                                @if ($isAdminPanel)
-                                    <td class="{{ !$mitra->tampilkan_telepon ? 'contact-hidden' : '' }}">
-                                        {{ $mitra->telepon ?: '—' }}
-                                    </td>
-                                    <td class="{{ !$mitra->tampilkan_email ? 'contact-hidden' : '' }}">
-                                        {{ $mitra->email ?: '—' }}
-                                    </td>
-                                    <td class="{{ !$mitra->tampilkan_alamat ? 'contact-hidden' : '' }}">
-                                        {{ $mitra->alamat ?: '—' }}
-                                    </td>
-                                @else
-                                    <td>{{ $mitra->telepon ?: '-' }}</td>
-                                    <td>{{ $mitra->email ?: '-' }}</td>
-                                    <td>{{ $mitra->alamat ?: '-' }}</td>
-                                @endif
+                                <th>Telepon</th>
+                                <th>Email</th>
+                                <th>Alamat</th>
                             @endif
                         </tr>
-                    @empty
-                        <tr>
-                            <td colspan="{{ $totalColumns }}" class="text-center py-8">
-                                <div class="empty-state-small">
-                                    <i data-lucide="users" class="empty-icon-small"></i>
-                                    <p>{{ $search !== '' || $activeMitraFilterCount > 0 ? 'Tidak ada mitra yang sesuai dengan pencarian atau filter.' : 'Belum ada data Mitra.' }}
-                                    </p>
-                                </div>
-                            </td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        @forelse($mitras as $mitra)
+                            <tr>
+                                <td>
+                                    <span class="mitra-name-text">{{ $mitra->nama_mitra_display }}</span>
+                                </td>
+                                <td>
+                                    {{ $mitra->negara ? $mitra->negara->nama_negara : 'Indonesia' }}
+                                </td>
+                                <td>
+                                    @if ($mitra->kategori)
+                                        <span class="badge badge-kategori">{{ $mitra->kategori->kategori }}</span>
+                                    @else
+                                        <span class="text-empty">—</span>
+                                    @endif
+                                </td>
+                                <td class="col-qs-rank">
+                                    {{ $mitra->qs_rank ? '#' . $mitra->qs_rank : '—' }}
+                                </td>
+
+                                @if ($showContactColumns)
+                                    <td class="col-telepon {{ $isAdminPanel && !$mitra->tampilkan_telepon ? 'contact-hidden' : '' }}"
+                                        @if ($isAdminPanel && !$mitra->tampilkan_telepon) title="Disembunyikan dari tampilan publik" @endif>
+                                        @if ($mitra->telepon)
+                                            {{ $mitra->telepon }}
+                                        @else
+                                            <span class="text-empty">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="col-email {{ $isAdminPanel && !$mitra->tampilkan_email ? 'contact-hidden' : '' }}"
+                                        @if ($isAdminPanel && !$mitra->tampilkan_email) title="Disembunyikan dari tampilan publik" @endif>
+                                        @if ($mitra->email)
+                                            <a href="mailto:{{ $mitra->email }}"
+                                                class="mitra-email-link">{{ $mitra->email }}</a>
+                                        @else
+                                            <span class="text-empty">—</span>
+                                        @endif
+                                    </td>
+                                    <td class="col-alamat {{ $isAdminPanel && !$mitra->tampilkan_alamat ? 'contact-hidden' : '' }}"
+                                        @if ($isAdminPanel && !$mitra->tampilkan_alamat) title="Disembunyikan dari tampilan publik" @endif>
+                                        @if ($mitra->alamat)
+                                            {{ $mitra->alamat }}
+                                        @else
+                                            <span class="text-empty">—</span>
+                                        @endif
+                                    </td>
+                                @endif
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="{{ $totalColumns }}" class="text-center py-8">
+                                    <div class="empty-state-small">
+                                        <i data-lucide="users" class="empty-icon-small"></i>
+                                        <p>{{ $search !== '' || $activeMitraFilterCount > 0 ? 'Tidak ada mitra yang sesuai dengan pencarian atau filter.' : 'Belum ada data Mitra.' }}
+                                        </p>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
 
             @if ($mitras->hasPages())
                 <div class="pagination-container">
                     {{ $mitras->links() }}
+                </div>
+            @elseif ($mitras->total() > 0)
+                <div class="table-count-footer">
+                    Menampilkan {{ $mitras->total() }} mitra
                 </div>
             @endif
         </div>
@@ -1322,15 +1374,19 @@
 
         .table-container {
             width: 100%;
-            overflow-x: auto;
+            overflow: hidden;
             background: var(--card-bg);
             backdrop-filter: blur(16px);
             -webkit-backdrop-filter: blur(16px);
             border: 1px solid var(--card-border);
             border-radius: 16px;
             box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
-            padding: 1px;
             animation: fadeIn 0.4s ease-out;
+        }
+
+        .table-scroll {
+            width: 100%;
+            overflow-x: auto;
         }
 
         .table-toolbar {
@@ -1388,29 +1444,45 @@
         }
 
         .glass-table th {
-            background: rgba(248, 250, 252, 0.8);
-            padding: 1.25rem 1.5rem;
+            background: rgba(248, 250, 252, 0.85);
+            padding: 0.8rem 1.15rem;
             font-weight: 600;
-            color: var(--text-main);
-            font-size: 0.9rem;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+            color: var(--text-muted);
+            font-size: 0.78rem;
+            white-space: nowrap;
             border-bottom: 1px solid var(--card-border);
         }
 
-        .glass-table th:first-child {
-            border-top-left-radius: 16px;
+        .table-sort-btn {
+            background: transparent;
+            border: none;
+            padding: 0;
+            margin: 0;
+            font: inherit;
+            color: inherit;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.3rem;
+            cursor: pointer;
+            transition: color 0.15s ease;
         }
 
-        .glass-table th:last-child {
-            border-top-right-radius: 16px;
+        .table-sort-btn:hover,
+        .table-sort-btn.is-active {
+            color: var(--primary);
+        }
+
+        .sort-icon {
+            width: 14px;
+            height: 14px;
+            flex-shrink: 0;
         }
 
         .glass-table td {
-            padding: 1.25rem 1.5rem;
-            border-bottom: 1px solid rgba(226, 232, 240, 0.5);
-            color: var(--text-muted);
-            font-size: 0.95rem;
+            padding: 0.85rem 1.15rem;
+            border-bottom: 1px solid rgba(226, 232, 240, 0.6);
+            color: var(--text-main);
+            font-size: 0.875rem;
             vertical-align: middle;
         }
 
@@ -1419,27 +1491,62 @@
         }
 
         .glass-table tbody tr:hover td {
-            background: rgba(255, 255, 255, 0.5);
+            background: rgba(248, 250, 252, 0.7);
         }
 
         .glass-table td.contact-hidden {
-            color: var(--text-muted);
-            opacity: 0.5;
-            text-decoration: line-through;
-            font-style: italic;
+            color: #94a3b8;
+            opacity: 0.65;
         }
 
-        .mitra-name-cell {
-            display: flex;
-            align-items: center;
-            gap: 12px;
+        .glass-table td.contact-hidden .mitra-email-link {
+            color: inherit;
+        }
+
+        .mitra-name-text {
+            font-weight: 600;
             color: var(--text-main);
         }
 
-        .country-cell {
-            display: flex;
-            align-items: center;
-            gap: 6px;
+        .text-empty {
+            color: #94a3b8;
+        }
+
+        .col-qs-rank {
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            color: var(--text-muted);
+        }
+
+        .col-telepon {
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .mitra-email-link {
+            color: var(--primary);
+            text-decoration: none;
+            word-break: break-word;
+        }
+
+        .mitra-email-link:hover {
+            text-decoration: underline;
+        }
+
+        .col-alamat {
+            min-width: 180px;
+            max-width: 280px;
+            line-height: 1.45;
+            font-size: 0.84rem;
+            color: var(--text-muted);
+        }
+
+        .table-count-footer {
+            padding: 0.75rem 1.15rem;
+            border-top: 1px solid var(--card-border);
+            font-size: 0.82rem;
+            color: var(--text-muted);
+            background: rgba(248, 250, 252, 0.5);
         }
 
         .badge-kategori {
@@ -2260,10 +2367,36 @@
 
         .dark .glass-table th {
             background: rgba(30, 41, 59, 0.9);
+            color: #94a3b8;
+        }
+
+        .dark .table-sort-btn:hover,
+        .dark .table-sort-btn.is-active {
+            color: #93c5fd;
         }
 
         .dark .glass-table td {
             border-bottom-color: rgba(71, 85, 105, 0.55);
+            color: #e2e8f0;
+        }
+
+        .dark .mitra-name-text {
+            color: #f8fafc;
+        }
+
+        .dark .col-qs-rank,
+        .dark .col-alamat {
+            color: #94a3b8;
+        }
+
+        .dark .mitra-email-link {
+            color: #93c5fd;
+        }
+
+        .dark .table-count-footer {
+            background: rgba(15, 23, 42, 0.45);
+            border-color: rgba(71, 85, 105, 0.55);
+            color: #94a3b8;
         }
 
         .dark .glass-table tbody tr:hover td,
