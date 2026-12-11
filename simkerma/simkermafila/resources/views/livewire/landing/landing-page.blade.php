@@ -285,8 +285,20 @@
         @endphp
 
         @if ($isAdminPanel && session()->has('success'))
-            <div class="alert-success alert-admin">
-                {{ session('success') }}
+            <div class="admin-status-notice" role="status"
+                wire:key="admin-status-notice-{{ \Illuminate\Support\Str::uuid() }}">
+                <div class="admin-status-notice-text">
+                    <svg class="admin-status-notice-icon" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                        <path fill-rule="evenodd"
+                            d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z"
+                            clip-rule="evenodd" />
+                    </svg>
+                    <span>{{ session('success') }}</span>
+                </div>
+                <button type="button" class="admin-status-notice-close"
+                    onclick="this.closest('.admin-status-notice')?.remove()" aria-label="Tutup pemberitahuan">
+                    &times;
+                </button>
             </div>
         @endif
 
@@ -1131,8 +1143,49 @@
             font-weight: 600;
         }
 
-        .alert-admin {
-            margin-bottom: 1rem;
+        .admin-status-notice {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.6rem 0.9rem;
+            margin-bottom: 0.85rem;
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid rgba(203, 213, 225, 0.9);
+            border-left: 3px solid #16a34a;
+            border-radius: 10px;
+            color: var(--text-main);
+            font-size: 0.85rem;
+            font-weight: 500;
+        }
+
+        .admin-status-notice-text {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .admin-status-notice-icon {
+            width: 16px;
+            height: 16px;
+            color: #16a34a;
+            flex-shrink: 0;
+        }
+
+        .admin-status-notice-close {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            font-size: 1.1rem;
+            line-height: 1;
+            padding: 0.1rem 0.3rem;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .admin-status-notice-close:hover {
+            color: var(--text-main);
+            background: rgba(148, 163, 184, 0.16);
         }
 
         .survey-form {
@@ -2240,10 +2293,20 @@
             border-color: #475569;
         }
 
-        .dark .alert-admin {
-            background: rgba(16, 185, 129, 0.15);
-            border-color: rgba(16, 185, 129, 0.3);
-            color: #6ee7b7;
+        .dark .admin-status-notice {
+            background: rgba(15, 23, 42, 0.85);
+            border-color: rgba(71, 85, 105, 0.7);
+            border-left-color: #22c55e;
+            color: #e2e8f0;
+        }
+
+        .dark .admin-status-notice-icon {
+            color: #4ade80;
+        }
+
+        .dark .admin-status-notice-close:hover {
+            color: #f8fafc;
+            background: rgba(148, 163, 184, 0.2);
         }
 
         .dark .admin-contact-pill {

@@ -101,8 +101,8 @@ class LandingPage extends Component
         ]);
 
         session()->flash('success', $value
-            ? 'Kontak mitra berhasil DITAMPILKAN untuk Mahasiswa.'
-            : 'Kontak mitra berhasil DISEMBUNYIKAN dari Mahasiswa.');
+            ? 'Kontak mitra ditampilkan untuk Mahasiswa.'
+            : 'Kontak mitra disembunyikan dari Mahasiswa.');
     }
 
     /**
@@ -117,8 +117,8 @@ class LandingPage extends Component
         ]);
 
         session()->flash('success', $value
-            ? 'Kontak mitra berhasil DITAMPILKAN untuk Dosen.'
-            : 'Kontak mitra berhasil DISEMBUNYIKAN dari Dosen.');
+            ? 'Kontak mitra ditampilkan untuk Dosen.'
+            : 'Kontak mitra disembunyikan dari Dosen.');
     }
 
     public function resetCaseStudyFilters(): void
