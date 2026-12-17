@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
 
-        <title>{{ $title ?? 'SIMKERMA - Data Pelaporan Case Study' }}</title>
+        <title>{{ $title ?? 'SIMKERMA - Dokumentasi Kegiatan & Publikasi' }}</title>
         
         <!-- Google Fonts: Outfit -->
         <link rel="preconnect" href="https://fonts.googleapis.com">

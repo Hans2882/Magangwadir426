@@ -178,14 +178,20 @@ class PelaporanKegiatanResource extends Resource
         return $schema->schema([
             Forms\Components\Radio::make('jenis_dokumen_id')
                 ->label('Kategori Kegiatan')
-                ->options([
-                    8 => 'Case Study (Laporan Berkas PDF & Wajib Mitra)',
-                    9 => 'Press Release (Tautan Berita & Mitra Opsional)',
-                ])
-                ->default(fn () => \Illuminate\Support\Facades\Auth::user()?->isDosen() ? 9 : 8)
+                ->options(fn (?Model $record): array => ($record && (int) $record->jenis_dokumen_id === 8)
+                    ? [
+                        8 => 'Case Study (Laporan Berkas PDF & Wajib Mitra)',
+                        9 => 'Press Release (Tautan Berita & Mitra Opsional)',
+                    ]
+                    : [
+                        9 => 'Press Release (Tautan Berita & Mitra Opsional)',
+                    ])
+                ->default(9)
                 ->inline()
                 ->live()
                 ->required()
+                ->dehydrated()
+                ->visible(fn (?Model $record): bool => (bool) ($record && (int) $record->jenis_dokumen_id === 8))
                 ->columnSpanFull(),
 
             // Link Press Release: visible and required only if jenis_dokumen_id == 9
@@ -212,9 +218,9 @@ class PelaporanKegiatanResource extends Resource
             // Berkas Case Study: visible and required only if jenis_dokumen_id == 8
             Forms\Components\FileUpload::make('link_dokumen')
                 ->label('Berkas Case Study')
-                ->required(fn ($get) => (int) $get('jenis_dokumen_id') === 8 || ! $get('jenis_dokumen_id'))
+                ->required(fn ($get) => (int) $get('jenis_dokumen_id') === 8)
                 ->validationMessages(['required' => 'Berkas wajib diunggah untuk Case Study.'])
-                ->dehydrated(fn ($get) => (int) ($get('jenis_dokumen_id') ?? 8) === 8)
+                ->dehydrated(fn ($get) => (int) ($get('jenis_dokumen_id') ?? 9) === 8)
                 ->hintAction(\App\Services\GeminiOcrService::getAutoFillAction())
                 ->disk('google')
                 ->directory(function () {
@@ -242,7 +248,7 @@ class PelaporanKegiatanResource extends Resource
                     
                     return "{$sequence}_{$type}_{$cleanName}.{$extension}";
                 })
-                ->visible(fn ($get) => (int) $get('jenis_dokumen_id') === 8 || ! $get('jenis_dokumen_id'))
+                ->visible(fn ($get) => (int) $get('jenis_dokumen_id') === 8)
                 ->columnSpanFull(),
 
             Forms\Components\TextInput::make('judul')

@@ -18,8 +18,11 @@ class CreatePelaporanKegiatan extends CreateRecord
             $data['status_workflow'] = 'Proses';
         }
 
+        $jenisDokumenId = (int) ($data['jenis_dokumen_id'] ?? 9);
+        $data['jenis_dokumen_id'] = $jenisDokumenId;
+
         // If Press Release, map and normalize link_press_release to link_dokumen
-        if ((int) ($data['jenis_dokumen_id'] ?? 8) === 9) {
+        if ($jenisDokumenId === 9) {
             $url = trim((string) ($data['link_press_release'] ?? ''));
             if (!empty($url) && !str_starts_with($url, 'http://') && !str_starts_with($url, 'https://')) {
                 $url = 'https://' . $url;
