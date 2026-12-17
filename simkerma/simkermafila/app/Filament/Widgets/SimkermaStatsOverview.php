@@ -20,8 +20,27 @@ class SimkermaStatsOverview extends BaseWidget
 
     protected function getStats(): array
     {
-        $mitraDN = Mitra::whereNull('negara_id')->orWhere('negara_id', '<', 1)->count();
-        $mitraLN = Mitra::where('negara_id', '>=', 1)->count();
+        $activeScope = function ($query): void {
+            $query->whereIn('jenis_dokumen_id', [1, 2, 3, 4, 5, 6, 7])
+                ->where('status_workflow', '!=', 'Ditolak')
+                ->where(function ($dateQuery): void {
+                    $dateQuery->whereNull('tanggal_akhir')
+                        ->orWhereDate('tanggal_akhir', '>=', now());
+                });
+        };
+
+        $mitraDN = Mitra::query()
+            ->whereHas('kerjasamas', $activeScope)
+            ->where(function ($q): void {
+                $q->whereNull('negara_id')->orWhere('negara_id', '<', 1);
+            })
+            ->count();
+
+        $mitraLN = Mitra::query()
+            ->whereHas('kerjasamas', $activeScope)
+            ->where('negara_id', '>=', 1)
+            ->count();
+
         $jumlahMitra = $mitraDN + $mitraLN;
 
         $allJenis = JenisDokumen::all()->keyBy('id');
@@ -74,7 +93,7 @@ class SimkermaStatsOverview extends BaseWidget
         $totalBerakhir = (int) $docStats->sum('berakhir_count');
 
         return [
-            Stat::make('Jumlah Mitra', number_format($jumlahMitra))
+            Stat::make('Jumlah Mitra Aktif', number_format($jumlahMitra))
                 ->description($mitraDN . ' DN · ' . $mitraLN . ' LN')
                 ->descriptionIcon('heroicon-m-building-office-2')
                 ->color('info'),

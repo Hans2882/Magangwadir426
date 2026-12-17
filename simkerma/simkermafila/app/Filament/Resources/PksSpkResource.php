@@ -323,7 +323,9 @@ class PksSpkResource extends Resource
                     Forms\Components\TextInput::make('bukti_kegiatan')
                         ->label('Bukti Kegiatan')
                         ->url()
-                        ->maxLength(500),
+                        ->maxLength(500)
+                        ->hidden()
+                        ->dehydrated(false),
                 ])
                 ->columns(2),
         ]);

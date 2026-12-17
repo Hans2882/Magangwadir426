@@ -522,6 +522,8 @@ class TambahDokumenBaru extends Page implements HasForms
                             ->label('Link Bukti Kegiatan (Opsional)')
                             ->url()
                             ->maxLength(500)
+                            ->hidden()
+                            ->dehydrated(false)
                             ->columnSpanFull(),
                     ])
                     ->columns(2),
@@ -676,7 +678,7 @@ class TambahDokumenBaru extends Page implements HasForms
             'tahun' => $tahun,
             'jenis_pengajuan' => $data['jenis_pengajuan'] ?? 'Baru',
             'link_perbaikan' => $data['link_perbaikan'] ?? null,
-            'bukti_kegiatan' => $data['bukti_kegiatan'] ?? null,
+            'bukti_kegiatan' => null,
             'user_id' => $user?->id,
             'status_workflow' => 'Selesai',
         ];

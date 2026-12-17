@@ -1,14 +1,14 @@
 <div>
     <div class="header-section">
         <h2>Publikasi SIMKERMA</h2>
-        <p>Kumpulan laporan Case Study, publikasi Press Release, dan daftar Mitra institusi kami.</p>
+        <p>Kumpulan dokumentasi kegiatan (IA Magang), publikasi Press Release, dan daftar Mitra institusi kami.</p>
     </div>
 
     <div class="tabbed-panel">
         <div class="tab-list" role="tablist">
             <button wire:click.prevent="$set('activeTab', 'caseStudies')" type="button"
                 class="tab-button {{ $activeTab === 'caseStudies' ? 'active' : '' }}">
-                Case Study
+                Dokumentasi Kegiatan
                 <span class="tab-count">{{ $caseStudyCount }}</span>
             </button>
             <button wire:click.prevent="$set('activeTab', 'pressReleases')" type="button"
@@ -91,13 +91,8 @@
 
                     @if ($study->link_dokumen)
                         <div class="card-footer">
-                            @php
-                                $path = is_array($study->link_dokumen)
-                                    ? array_values($study->link_dokumen)[0]
-                                    : $study->link_dokumen;
-                            @endphp
-                            <a href="{{ route('view-dokumen', ['path' => $path, 'id' => $study->id]) }}"
-                                target="_blank" class="btn-primary">
+                            <a href="{{ route('dokumentasi.viewer', ['id' => $study->id]) }}"
+                                target="_blank" rel="noopener noreferrer" class="btn-primary">
                                 <i data-lucide="file-text" class="icon-sm"></i>
                                 Lihat Dokumen
                             </a>
@@ -107,7 +102,7 @@
             @empty
                 <div class="empty-state">
                     <i data-lucide="folder-search" class="empty-icon"></i>
-                    <p>Belum ada pelaporan Case Study yang diselesaikan.</p>
+                    <p>Belum ada dokumentasi kegiatan magang yang tersedia.</p>
                 </div>
             @endforelse
         </div>

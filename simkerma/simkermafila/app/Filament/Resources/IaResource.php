@@ -338,7 +338,7 @@ class IaResource extends Resource
                         ->required(),
                     Forms\Components\Hidden::make('jenis_dokumen_id')->default(4),
                     Forms\Components\TextInput::make('link_perbaikan')->label('Link Perbaikan')->url()->maxLength(500),
-                    Forms\Components\TextInput::make('bukti_kegiatan')->label('Bukti Kegiatan')->url()->maxLength(500)->columnSpanFull(),
+                    Forms\Components\TextInput::make('bukti_kegiatan')->label('Bukti Kegiatan')->url()->maxLength(500)->hidden()->dehydrated(false)->columnSpanFull(),
                 ])
                 ->columns(2),
         ]);

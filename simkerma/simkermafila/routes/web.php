@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\DokumentasiKegiatanViewerController;
 use App\Http\Controllers\KerjasamaCalendarController;
 
 Route::get('/', \App\Livewire\Landing\LandingPage::class)->name('home');
@@ -102,6 +103,15 @@ Route::get('/view-dokumen', function (\Illuminate\Http\Request $request) {
         return abort(404, 'Dokumen tidak ditemukan atau sedang tidak dapat diakses di Google Drive.');
     }
 })->name('view-dokumen');
+
+Route::get('/dokumentasi-kegiatan/{id}', [DokumentasiKegiatanViewerController::class, 'show'])
+    ->whereNumber('id')
+    ->name('dokumentasi.viewer');
+
+Route::get('/dokumentasi-kegiatan/{id}/stream', [DokumentasiKegiatanViewerController::class, 'stream'])
+    ->whereNumber('id')
+    ->middleware('signed')
+    ->name('dokumentasi.stream');
 
 Route::get('/calendar/kerjasama', KerjasamaCalendarController::class)
     ->middleware('auth')

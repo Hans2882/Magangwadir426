@@ -1069,14 +1069,7 @@ class GeminiOcrService
                     }
 
                     if (!empty($data['judul'])) $set('judul', $data['judul']);
-                    $rawProofLink = $data['bukti_kegiatan'] ?? $data['link_laporan_kegiatan'] ?? null;
-                    $activityProofLink = $service->resolveActivityProofLink(
-                        $rawProofLink !== null ? (string) $rawProofLink : null,
-                        (string) ($localResult['text'] ?? '')
-                    );
-                    if ($activityProofLink !== null) {
-                        $set('bukti_kegiatan', $activityProofLink);
-                    }
+                    // Input bukti_kegiatan sementara dinonaktifkan sehingga tidak di-autofill ke form.
                     if (!empty($data['bidang_id'])) $set('bidang_id', $data['bidang_id']);
 
                     $user = \Illuminate\Support\Facades\Auth::user();
