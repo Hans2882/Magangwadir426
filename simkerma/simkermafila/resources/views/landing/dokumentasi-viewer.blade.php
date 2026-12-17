@@ -6,16 +6,6 @@
     <title>{{ $record->judul }} — Dokumentasi Kegiatan SIMKERMA</title>
     <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
     <style>
-        :root {
-            color-scheme: dark;
-            --bg: #0f172a;
-            --bar: #1e293b;
-            --border: rgba(148, 163, 184, 0.22);
-            --text: #f8fafc;
-            --muted: #94a3b8;
-            --primary: #3b82f6;
-        }
-
         * {
             box-sizing: border-box;
             margin: 0;
@@ -24,10 +14,10 @@
 
         html,
         body {
-            height: 100%;
-            background: var(--bg);
-            color: var(--text);
-            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            min-height: 100%;
+            background: #e5e7eb;
+            color: #111827;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
             user-select: none;
             -webkit-user-select: none;
         }
@@ -38,105 +28,137 @@
             }
         }
 
-        .viewer-shell {
+        .reader-shell {
             display: flex;
             flex-direction: column;
             min-height: 100vh;
         }
 
-        .viewer-header {
+        .reader-bar {
             position: sticky;
             top: 0;
             z-index: 30;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 1rem;
-            padding: 0.75rem 1.25rem;
-            background: rgba(30, 41, 59, 0.96);
-            backdrop-filter: blur(10px);
-            border-bottom: 1px solid var(--border);
-            flex-wrap: wrap;
+            gap: 12px;
+            min-height: 52px;
+            padding: 8px 16px;
+            background: #ffffff;
+            border-bottom: 1px solid #d1d5db;
         }
 
-        .viewer-title-group {
+        .reader-doc {
             min-width: 0;
-            flex: 1 1 260px;
+            flex: 1 1 240px;
         }
 
-        .viewer-title {
-            font-size: 0.95rem;
+        .reader-title {
+            font-size: 14px;
             font-weight: 600;
-            color: var(--text);
+            color: #111827;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            line-height: 1.3;
         }
 
-        .viewer-meta {
-            font-size: 0.78rem;
-            color: var(--muted);
-            margin-top: 2px;
+        .reader-partner {
+            font-size: 12px;
+            color: #6b7280;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 1px;
         }
 
-        .viewer-controls {
+        .reader-actions {
             display: flex;
             align-items: center;
-            gap: 0.5rem;
-            flex-wrap: wrap;
+            gap: 10px;
+            flex-shrink: 0;
         }
 
-        .viewer-pill {
-            padding: 0.35rem 0.7rem;
-            border-radius: 8px;
-            background: rgba(15, 23, 42, 0.65);
-            border: 1px solid var(--border);
-            font-size: 0.8rem;
-            color: var(--muted);
+        .reader-pages {
+            font-size: 13px;
+            color: #4b5563;
             font-variant-numeric: tabular-nums;
+            padding: 0 4px;
         }
 
-        .viewer-btn {
+        .zoom-group {
             display: inline-flex;
             align-items: center;
-            justify-content: center;
-            gap: 0.35rem;
-            padding: 0.38rem 0.72rem;
-            border-radius: 8px;
-            border: 1px solid var(--border);
-            background: #0f172a;
-            color: var(--text);
-            font-size: 0.82rem;
-            font-weight: 600;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            background: #f9fafb;
+            overflow: hidden;
+        }
+
+        .zoom-btn {
+            width: 28px;
+            height: 28px;
+            border: none;
+            background: transparent;
+            color: #374151;
+            font-size: 15px;
+            line-height: 1;
             cursor: pointer;
+        }
+
+        .zoom-btn:hover {
+            background: #e5e7eb;
+        }
+
+        .zoom-value {
+            min-width: 46px;
+            text-align: center;
+            font-size: 12px;
+            font-weight: 500;
+            color: #374151;
+            font-variant-numeric: tabular-nums;
+            border-left: 1px solid #d1d5db;
+            border-right: 1px solid #d1d5db;
+            line-height: 28px;
+        }
+
+        .close-btn {
+            display: inline-flex;
+            align-items: center;
+            height: 30px;
+            padding: 0 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            background: #ffffff;
+            color: #374151;
+            font-size: 13px;
+            font-weight: 500;
             text-decoration: none;
-            transition: border-color 0.15s ease, background 0.15s ease;
+            cursor: pointer;
         }
 
-        .viewer-btn:hover {
-            border-color: var(--primary);
-            background: #1e293b;
+        .close-btn:hover {
+            background: #f3f4f6;
         }
 
-        .viewer-stage {
+        .reader-stage {
             flex: 1;
-            padding: 1.5rem 1rem 3rem;
+            padding: 20px 16px 40px;
             display: flex;
             flex-direction: column;
             align-items: center;
-            gap: 1.25rem;
+            gap: 16px;
         }
 
-        .page-wrap {
+        .page-sheet {
             position: relative;
             background: #ffffff;
-            border-radius: 8px;
-            overflow: hidden;
-            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+            border: 1px solid #d1d5db;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
             max-width: 100%;
         }
 
-        .page-wrap canvas {
+        .page-sheet canvas {
             display: block;
             max-width: 100%;
             height: auto;
@@ -148,86 +170,66 @@
             inset: 0;
             z-index: 5;
             background: transparent;
-            display: flex;
-            align-items: center;
-            justify-content: center;
             pointer-events: auto;
-            overflow: hidden;
         }
 
-        .canvas-watermark {
-            font-size: 1.25rem;
-            font-weight: 700;
-            letter-spacing: 0.18em;
-            color: rgba(15, 23, 42, 0.06);
-            transform: rotate(-28deg);
-            white-space: nowrap;
-            pointer-events: none;
-        }
-
-        .viewer-notice {
-            margin: 3rem auto;
-            max-width: 520px;
-            padding: 1.5rem;
-            border-radius: 12px;
-            background: var(--bar);
-            border: 1px solid var(--border);
+        .reader-message {
+            margin: 48px auto;
+            max-width: 460px;
+            padding: 20px 24px;
+            background: #ffffff;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
             text-align: center;
-            line-height: 1.6;
+            font-size: 14px;
+            color: #374151;
+            line-height: 1.5;
         }
 
-        .viewer-notice h2 {
-            font-size: 1.05rem;
-            margin-bottom: 0.5rem;
+        .reader-message-sub {
+            margin-top: 6px;
+            font-size: 13px;
+            color: #6b7280;
         }
 
-        .viewer-notice p {
-            font-size: 0.88rem;
-            color: var(--muted);
+        .reader-loading {
+            margin-top: 48px;
+            font-size: 14px;
+            color: #4b5563;
         }
 
-        .spinner {
-            width: 30px;
-            height: 30px;
-            border: 3px solid rgba(148, 163, 184, 0.25);
-            border-top-color: var(--primary);
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-            margin: 0 auto 0.85rem;
-        }
+        @media (max-width: 640px) {
+            .reader-bar {
+                padding: 8px 12px;
+            }
 
-        @keyframes spin {
-            to {
-                transform: rotate(360deg);
+            .reader-pages {
+                display: none;
             }
         }
     </style>
 </head>
 <body oncontextmenu="return false;" ondragstart="return false;">
-    <div class="viewer-shell">
-        <header class="viewer-header">
-            <div class="viewer-title-group">
-                <div class="viewer-title" title="{{ $record->judul }}">{{ $record->judul }}</div>
-                <div class="viewer-meta">
-                    {{ $mitraName }} · Pratinjau hanya menampilkan halaman 3 ke atas (halaman 1–2 disembunyikan)
-                </div>
+    <div class="reader-shell">
+        <header class="reader-bar">
+            <div class="reader-doc">
+                <div class="reader-title" title="{{ $record->judul }}">{{ $record->judul }}</div>
+                <div class="reader-partner">{{ $mitraName }}</div>
             </div>
 
-            <div class="viewer-controls">
-                <span class="viewer-pill" id="pageIndicator">Memuat...</span>
-                <button type="button" class="viewer-btn" id="zoomOutBtn" title="Perkecil">−</button>
-                <span class="viewer-pill" id="zoomLabel">100%</span>
-                <button type="button" class="viewer-btn" id="zoomInBtn" title="Perbesar">+</button>
-                <a href="{{ url('/') }}" class="viewer-btn" onclick="if (window.opener) { window.close(); return false; }">Tutup</a>
+            <div class="reader-actions">
+                <span class="reader-pages" id="pageIndicator"></span>
+                <div class="zoom-group">
+                    <button type="button" class="zoom-btn" id="zoomOutBtn" title="Perkecil" aria-label="Perkecil">-</button>
+                    <span class="zoom-value" id="zoomLabel">100%</span>
+                    <button type="button" class="zoom-btn" id="zoomInBtn" title="Perbesar" aria-label="Perbesar">+</button>
+                </div>
+                <a href="{{ url('/') }}" class="close-btn" onclick="if (window.opener) { window.close(); return false; }">Tutup</a>
             </div>
         </header>
 
-        <main class="viewer-stage" id="viewerStage">
-            <div class="viewer-notice" id="loadingNotice">
-                <div class="spinner"></div>
-                <h2>Memuat pratinjau dokumen...</h2>
-                <p>Menyiapkan halaman pratinjau aman tanpa unduhan.</p>
-            </div>
+        <main class="reader-stage" id="viewerStage">
+            <div class="reader-loading" id="loadingNotice">Memuat dokumen...</div>
         </main>
     </div>
 
@@ -245,7 +247,6 @@
         const zoomInBtn = document.getElementById('zoomInBtn');
         const zoomOutBtn = document.getElementById('zoomOutBtn');
 
-        // Blokir shortcut simpan, cetak, dan view source
         document.addEventListener('keydown', (event) => {
             const key = (event.key || '').toLowerCase();
             if ((event.ctrlKey || event.metaKey) && ['s', 'p', 'u'].includes(key)) {
@@ -258,15 +259,22 @@
         let currentZoom = 1.0;
         let renderToken = 0;
 
-        function showNotice(title, message) {
+        function showMessage(title, detail = '') {
             stage.innerHTML = '';
             const box = document.createElement('div');
-            box.className = 'viewer-notice';
-            const h2 = document.createElement('h2');
-            h2.textContent = title;
-            const p = document.createElement('p');
-            p.textContent = message;
-            box.append(h2, p);
+            box.className = 'reader-message';
+
+            const mainText = document.createElement('div');
+            mainText.textContent = title;
+            box.appendChild(mainText);
+
+            if (detail) {
+                const subText = document.createElement('div');
+                subText.className = 'reader-message-sub';
+                subText.textContent = detail;
+                box.appendChild(subText);
+            }
+
             stage.appendChild(box);
         }
 
@@ -274,7 +282,7 @@
             const pdfjs = await import(PDFJS_MODULE_URL);
             const resp = await fetch(PDFJS_WORKER_URL, { mode: 'cors' });
             if (!resp.ok) {
-                throw new Error('Gagal memuat worker PDF.js');
+                throw new Error('Worker unavailable');
             }
             const workerCode = await resp.text();
             const blobUrl = URL.createObjectURL(new Blob([workerCode], { type: 'application/javascript' }));
@@ -287,18 +295,15 @@
             const myToken = ++renderToken;
             stage.innerHTML = '';
 
-            const containerMaxWidth = Math.min(920, Math.max(300, stage.clientWidth - 32));
+            const containerMaxWidth = Math.min(880, Math.max(300, stage.clientWidth - 32));
             const total = pdfDoc.numPages;
-            pageIndicator.textContent = `${total} halaman ditampilkan`;
+            pageIndicator.textContent = `1 / ${total}`;
             zoomLabel.textContent = `${Math.round(currentZoom * 100)}%`;
 
             const observer = new IntersectionObserver((entries) => {
                 for (const entry of entries) {
-                    if (entry.isIntersecting) {
-                        const pageLabel = entry.target.dataset.pageLabel;
-                        if (pageLabel) {
-                            pageIndicator.textContent = `Halaman ${pageLabel} / ${total}`;
-                        }
+                    if (entry.isIntersecting && entry.target.dataset.pageLabel) {
+                        pageIndicator.textContent = `${entry.target.dataset.pageLabel} / ${total}`;
                     }
                 }
             }, { threshold: 0.45 });
@@ -312,10 +317,10 @@
                 const outputScale = Math.min(window.devicePixelRatio || 1, 2);
                 const viewport = page.getViewport({ scale: baseScale });
 
-                const wrap = document.createElement('div');
-                wrap.className = 'page-wrap';
-                wrap.dataset.pageLabel = String(pageNum);
-                wrap.style.width = `${Math.floor(viewport.width)}px`;
+                const sheet = document.createElement('div');
+                sheet.className = 'page-sheet';
+                sheet.dataset.pageLabel = String(pageNum);
+                sheet.style.width = `${Math.floor(viewport.width)}px`;
 
                 const canvas = document.createElement('canvas');
                 canvas.width = Math.floor(viewport.width * outputScale);
@@ -328,14 +333,10 @@
 
                 const shield = document.createElement('div');
                 shield.className = 'canvas-shield';
-                const wm = document.createElement('span');
-                wm.className = 'canvas-watermark';
-                wm.textContent = 'SIMKERMA POLINEMA · PRATINJAU';
-                shield.appendChild(wm);
 
-                wrap.append(canvas, shield);
-                stage.appendChild(wrap);
-                observer.observe(wrap);
+                sheet.append(canvas, shield);
+                stage.appendChild(sheet);
+                observer.observe(sheet);
 
                 await page.render({ canvasContext: ctx, viewport }).promise;
             }
@@ -355,10 +356,10 @@
             try {
                 const resp = await fetch(STREAM_URL, { credentials: 'same-origin' });
                 if (resp.status === 204 || resp.headers.get('X-Doc-Empty-After-Trim') === '1') {
-                    pageIndicator.textContent = '0 halaman';
-                    showNotice(
-                        'Tidak ada halaman lampiran untuk ditampilkan',
-                        'Dokumen ini hanya terdiri dari 1–2 halaman awal (sampul/identitas) yang disembunyikan dari pratinjau publik.'
+                    pageIndicator.textContent = '0 / 0';
+                    showMessage(
+                        'Belum ada halaman lampiran yang dapat ditampilkan.',
+                        'Halaman awal dokumen ini tidak ditampilkan untuk pratinjau publik.'
                     );
                     return;
                 }
@@ -380,10 +381,10 @@
 
                 await renderAllPages();
             } catch (err) {
-                pageIndicator.textContent = 'Gagal memuat';
-                showNotice(
-                    'Pratinjau dokumen tidak dapat dimuat',
-                    'Tautan pratinjau mungkin kedaluwarsa atau berkas tidak tersedia. Silakan buka ulang dari halaman utama.'
+                pageIndicator.textContent = '';
+                showMessage(
+                    'Dokumen tidak dapat dimuat.',
+                    'Silakan kembali ke halaman utama dan coba buka ulang.'
                 );
             }
         })();
