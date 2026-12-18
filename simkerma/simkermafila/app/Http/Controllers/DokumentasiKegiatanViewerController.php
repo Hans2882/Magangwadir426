@@ -162,10 +162,8 @@ class DokumentasiKegiatanViewerController extends Controller
     {
         return Kerjasama::query()
             ->with(['mitra', 'mitra.negara', 'bidang'])
+            ->publicDokumentasiKegiatan()
             ->where('id', $id)
-            ->where('jenis_dokumen_id', 4)
-            ->where('status_workflow', 'Selesai')
-            ->whereHas('bidang', fn ($q) => $q->whereRaw('LOWER(bidang_kerjasama) LIKE ?', ['%magang%']))
             ->firstOrFail();
     }
 

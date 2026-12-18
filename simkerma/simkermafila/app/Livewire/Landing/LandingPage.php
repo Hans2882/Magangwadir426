@@ -6,7 +6,6 @@ use Livewire\Component;
 use App\Models\Kerjasama;
 use App\Models\KuisionerKepuasan;
 use App\Models\MasterJurusan;
-use App\Models\MasterKegiatan;
 use App\Models\MasterMitraIku;
 use App\Models\MasterProgramStudi;
 use App\Models\Mitra;
@@ -431,20 +430,9 @@ class LandingPage extends Component
 
     public function render()
     {
-        // Dokumentasi Kegiatan: IA (jenis_dokumen_id = 4), status = Selesai, bidang kerjasama Magang
-        $magangBidangIds = MasterKegiatan::query()
-            ->whereRaw('LOWER(bidang_kerjasama) LIKE ?', ['%magang%'])
-            ->pluck('id')
-            ->toArray();
-
+        // Dokumentasi Kegiatan: IA (jenis_dokumen_id = 4), status = Selesai, bidang Magang, dan tampil di Landing Page
         $caseStudyQuery = Kerjasama::query()
-            ->where('jenis_dokumen_id', 4)
-            ->where('status_workflow', 'Selesai')
-            ->when(
-                ! empty($magangBidangIds),
-                fn ($q) => $q->whereIn('bidang_id', $magangBidangIds),
-                fn ($q) => $q->whereRaw('1 = 0')
-            )
+            ->publicDokumentasiKegiatan()
             ->when($this->caseStudyYear, function ($q) {
                 $q->where(function ($sub) {
                     $sub->where('tahun', $this->caseStudyYear)
@@ -466,13 +454,7 @@ class LandingPage extends Component
             ->get();
 
         $caseStudyYears = Kerjasama::query()
-            ->where('jenis_dokumen_id', 4)
-            ->where('status_workflow', 'Selesai')
-            ->when(
-                ! empty($magangBidangIds),
-                fn ($q) => $q->whereIn('bidang_id', $magangBidangIds),
-                fn ($q) => $q->whereRaw('1 = 0')
-            )
+            ->publicDokumentasiKegiatan()
             ->whereNotNull('tanggal_awal')
             ->selectRaw('DISTINCT YEAR(tanggal_awal) as year')
             ->orderByDesc('year')
