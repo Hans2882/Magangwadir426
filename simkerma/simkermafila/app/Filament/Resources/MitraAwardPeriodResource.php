@@ -59,22 +59,41 @@ class MitraAwardPeriodResource extends Resource
 
     protected static ?int $navigationSort = 1;
 
-    public static function canViewAny(): bool
+    public static function canAccessMitraAward(): bool
     {
         $user = \Illuminate\Support\Facades\Auth::user();
-        if ($user?->isMahasiswa() || $user?->isDosen()) {
-            return false;
-        }
-        return parent::canViewAny();
+
+        return (bool) $user && ($user->isAdmin() || $user->isWadir4());
+    }
+
+    public static function canViewAny(): bool
+    {
+        return static::canAccessMitraAward() && parent::canViewAny();
     }
 
     public static function canCreate(): bool
     {
-        $user = \Illuminate\Support\Facades\Auth::user();
-        if ($user?->isMahasiswa() || $user?->isDosen()) {
-            return false;
-        }
-        return parent::canCreate();
+        return static::canAccessMitraAward() && parent::canCreate();
+    }
+
+    public static function canView(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        return static::canAccessMitraAward();
+    }
+
+    public static function canEdit(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        return static::canAccessMitraAward();
+    }
+
+    public static function canDelete(\Illuminate\Database\Eloquent\Model $record): bool
+    {
+        return static::canAccessMitraAward();
+    }
+
+    public static function canDeleteAny(): bool
+    {
+        return static::canAccessMitraAward();
     }
 
     /*
