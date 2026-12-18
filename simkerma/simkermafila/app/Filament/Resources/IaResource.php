@@ -204,7 +204,15 @@ class IaResource extends Resource
                         ->relationship('bidang', 'bidang_kerjasama')
                         ->searchable()
                         ->preload()
+                        ->live()
                         ->required(),
+                    Forms\Components\Toggle::make('tampilkan_di_landing_page')
+                        ->label('Tampilkan di Landing Page')
+                        ->default(true)
+                        ->helperText('Jika dimatikan, IA Magang ini tidak tampil di tab Dokumentasi Kegiatan Landing Page.')
+                        ->visible(fn ($get): bool => \App\Models\MasterKegiatan::isMagangId($get('bidang_id')))
+                        ->dehydrated()
+                        ->columnSpanFull(),
                 ])
                 ->columns(2),
 
@@ -412,6 +420,19 @@ class IaResource extends Resource
                     'danger'  => 'BERAKHIR',
                     'warning' => fn ($state) => ! in_array($state, ['AKTIF', 'BERAKHIR']),
                 ]),
+
+            Tables\Columns\TextColumn::make('tampilkan_di_landing_page')
+                ->label('Landing Page')
+                ->badge()
+                ->getStateUsing(fn (Model $record): string => \App\Models\MasterKegiatan::isMagangId($record->bidang_id)
+                    ? ($record->tampilkan_di_landing_page ? 'Tampil' : 'Disembunyikan')
+                    : '-')
+                ->color(fn (string $state): string => match ($state) {
+                    'Tampil' => 'success',
+                    'Disembunyikan' => 'gray',
+                    default => 'gray',
+                })
+                ->toggleable(),
         ])
         ->paginated([10, 25, 50, 100])
         ->filters([
@@ -492,9 +513,52 @@ class IaResource extends Resource
         }),
 ])
         ->actions([
+            \Filament\Actions\Action::make('toggleLandingVisibility')
+                ->label(fn (Kerjasama $record): string => $record->tampilkan_di_landing_page ? 'Sembunyikan di Landing' : 'Tampilkan di Landing')
+                ->icon(fn (Kerjasama $record): string => $record->tampilkan_di_landing_page ? 'heroicon-o-eye-slash' : 'heroicon-o-eye')
+                ->color(fn (Kerjasama $record): string => $record->tampilkan_di_landing_page ? 'warning' : 'success')
+                ->visible(fn (Kerjasama $record): bool => static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id))
+                ->action(function (Kerjasama $record): void {
+                    abort_unless(static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id), 403);
+                    $next = ! (bool) $record->tampilkan_di_landing_page;
+                    $record->update(['tampilkan_di_landing_page' => $next]);
+
+                    \Filament\Notifications\Notification::make()
+                        ->title($next ? 'IA ditampilkan di Landing Page' : 'IA disembunyikan dari Landing Page')
+                        ->success()
+                        ->send();
+                }),
             \Filament\Actions\ViewAction::make(),
             \Filament\Actions\EditAction::make(),
             \Filament\Actions\DeleteAction::make(),
+        ])
+        ->bulkActions([
+            \Filament\Actions\BulkActionGroup::make([
+                \Filament\Actions\BulkAction::make('hideFromLanding')
+                    ->label('Sembunyikan dari Landing Page')
+                    ->icon('heroicon-o-eye-slash')
+                    ->color('warning')
+                    ->deselectRecordsAfterCompletion()
+                    ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
+                        foreach ($records as $record) {
+                            if (static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id)) {
+                                $record->update(['tampilkan_di_landing_page' => false]);
+                            }
+                        }
+                    }),
+                \Filament\Actions\BulkAction::make('showOnLanding')
+                    ->label('Tampilkan di Landing Page')
+                    ->icon('heroicon-o-eye')
+                    ->color('success')
+                    ->deselectRecordsAfterCompletion()
+                    ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
+                        foreach ($records as $record) {
+                            if (static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id)) {
+                                $record->update(['tampilkan_di_landing_page' => true]);
+                            }
+                        }
+                    }),
+            ]),
         ])
         ->defaultSort('created_at', 'desc')
         ->striped();
@@ -587,6 +651,12 @@ class IaResource extends Resource
                             'BERAKHIR' => 'danger',
                             'AKAN BERAKHIR' => 'warning',
                         ]),
+                    \Filament\Infolists\Components\TextEntry::make('tampilkan_di_landing_page')
+                        ->label('Tampil di Landing Page')
+                        ->badge()
+                        ->visible(fn (Model $record): bool => \App\Models\MasterKegiatan::isMagangId($record->bidang_id))
+                        ->getStateUsing(fn (Model $record): string => $record->tampilkan_di_landing_page ? 'Ditampilkan' : 'Disembunyikan')
+                        ->color(fn (string $state): string => $state === 'Ditampilkan' ? 'success' : 'gray'),
                     \Filament\Infolists\Components\TextEntry::make('link_dokumen')
                         ->label('Link Dokumen')
                         ->url(fn($state) => $state && $state !== '-' ? route('view-dokumen', ['path' => $state]) : null)

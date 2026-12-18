@@ -327,7 +327,16 @@ class TambahDokumenBaru extends Page implements HasForms
                             ->relationship('bidang', 'bidang_kerjasama')
                             ->searchable()
                             ->preload()
+                            ->live()
                             ->required(),
+
+                        Forms\Components\Toggle::make('tampilkan_di_landing_page')
+                            ->label('Tampilkan di Landing Page')
+                            ->default(true)
+                            ->helperText('Jika dimatikan, IA Magang ini tidak tampil di tab Dokumentasi Kegiatan Landing Page.')
+                            ->visible(fn (Get $get): bool => (int) $get('jenis_dokumen_id') === 4 && \App\Models\MasterKegiatan::isMagangId($get('bidang_id')))
+                            ->dehydrated()
+                            ->columnSpanFull(),
                     ])
                     ->columns(2),
 
@@ -679,6 +688,9 @@ class TambahDokumenBaru extends Page implements HasForms
             'jenis_pengajuan' => $data['jenis_pengajuan'] ?? 'Baru',
             'link_perbaikan' => $data['link_perbaikan'] ?? null,
             'bukti_kegiatan' => null,
+            'tampilkan_di_landing_page' => ((int) $data['jenis_dokumen_id'] === 4 && \App\Models\MasterKegiatan::isMagangId($data['bidang_id']))
+                ? (bool) ($data['tampilkan_di_landing_page'] ?? true)
+                : true,
             'user_id' => $user?->id,
             'status_workflow' => 'Selesai',
         ];

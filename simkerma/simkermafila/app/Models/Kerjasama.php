@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -72,12 +73,14 @@ class Kerjasama extends Model
         'status_workflow',
         'jenis_pengajuan',
         'is_mitra_anonim',
+        'tampilkan_di_landing_page',
     ];
 
     protected $casts = [
         'tanggal_awal' => 'date',
         'tanggal_akhir' => 'date',
         'is_mitra_anonim' => 'boolean',
+        'tampilkan_di_landing_page' => 'boolean',
     ];
 
     public function pengusul(): BelongsTo
@@ -181,5 +184,23 @@ class Kerjasama extends Model
             return 'PT. XYZ';
         }
         return $realName;
+    }
+
+    /**
+     * Scope IA bidang Magang yang dipublikasikan pada tab Dokumentasi Kegiatan Landing Page.
+     */
+    public function scopePublicDokumentasiKegiatan(Builder $query): Builder
+    {
+        $magangBidangIds = MasterKegiatan::magangIds();
+
+        return $query
+            ->where('jenis_dokumen_id', 4)
+            ->where('status_workflow', 'Selesai')
+            ->where('tampilkan_di_landing_page', true)
+            ->when(
+                ! empty($magangBidangIds),
+                fn (Builder $q): Builder => $q->whereIn('bidang_id', $magangBidangIds),
+                fn (Builder $q): Builder => $q->whereRaw('1 = 0')
+            );
     }
 }
