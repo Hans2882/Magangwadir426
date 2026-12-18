@@ -21,11 +21,10 @@ class SimkermaStatsOverview extends BaseWidget
     protected function getStats(): array
     {
         $activeScope = function ($query): void {
-            $query->whereIn('jenis_dokumen_id', [1, 2, 3, 4, 5, 6, 7])
-                ->where('status_workflow', '!=', 'Ditolak')
+            $query->where('jenis_dokumen_id', 1)
                 ->where(function ($dateQuery): void {
                     $dateQuery->whereNull('tanggal_akhir')
-                        ->orWhereDate('tanggal_akhir', '>=', now());
+                        ->orWhereDate('tanggal_akhir', '>', now()->addMonth());
                 });
         };
 
