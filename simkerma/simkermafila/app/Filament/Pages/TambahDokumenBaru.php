@@ -331,9 +331,9 @@ class TambahDokumenBaru extends Page implements HasForms
                             ->required(),
 
                         Forms\Components\Toggle::make('tampilkan_di_landing_page')
-                            ->label('Tampilkan di Landing Page')
+                            ->label('Tampilkan untuk umum')
                             ->default(true)
-                            ->helperText('Jika dimatikan, IA Magang ini tidak tampil di tab Dokumentasi Kegiatan Landing Page.')
+                            ->helperText('Jika dimatikan, IA Magang ini tidak ditampilkan kepada publik.')
                             ->visible(fn (Get $get): bool => (int) $get('jenis_dokumen_id') === 4 && \App\Models\MasterKegiatan::isMagangId($get('bidang_id')))
                             ->dehydrated()
                             ->columnSpanFull(),

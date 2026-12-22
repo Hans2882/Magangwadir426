@@ -60,7 +60,7 @@
             </x-slot>
 
             <x-slot name="description">
-                Sebaran capaian dokumen Implementation Arrangement (IA) di masing-masing jurusan Polinema
+                Ringkasan capaian IKU 5 (IA Magang & Press Release dibanding mitra aktif) serta sebaran dokumen IA per jurusan
             </x-slot>
 
             <x-slot name="afterHeader">

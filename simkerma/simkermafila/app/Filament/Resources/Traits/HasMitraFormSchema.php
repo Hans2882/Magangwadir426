@@ -39,7 +39,8 @@ trait HasMitraFormSchema
             Forms\Components\TextInput::make('qs_rank')
                 ->label('QS Rank')
                 ->maxLength(50)
-                ->hint('Hanya untuk Mitra Luar Negeri'),
+                ->hint('Hanya untuk Mitra Luar Negeri')
+                ->hidden(),
             Forms\Components\Textarea::make('alamat')
                 ->label('Alamat')
                 ->columnSpanFull(),

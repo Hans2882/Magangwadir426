@@ -4,6 +4,8 @@ namespace App\Filament\Resources\IaResource\Widgets;
 
 use App\Models\Kerjasama;
 use App\Models\MasterJurusan;
+use App\Models\MasterKegiatan;
+use App\Models\Mitra;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 use Illuminate\Support\Facades\Auth;
@@ -87,7 +89,7 @@ class IaJurusanOverview extends BaseWidget
     public function getAvailableYears(): array
     {
         $years = Kerjasama::query()
-            ->where('jenis_dokumen_id', 4)
+            ->whereIn('jenis_dokumen_id', [4, 9])
             ->where('status_workflow', '!=', 'Ditolak')
             ->get(['tahun', 'tanggal_awal', 'created_at'])
             ->map(function ($doc) {
@@ -186,6 +188,58 @@ class IaJurusanOverview extends BaseWidget
             ->description("{$totalDnAll} Dalam Negeri · {$totalLnAll} Luar Negeri")
             ->descriptionIcon('heroicon-m-document-text')
             ->color($totalAll > 0 ? 'primary' : 'gray');
+
+        // 1b. Kartu Perhitungan IKU 5: ((IA Magang + Press Release) / Mitra Aktif) * 100
+        $magangIds = MasterKegiatan::magangIds();
+        $iaMagangCount = empty($magangIds)
+            ? 0
+            : (clone $baseQuery)->whereIn('bidang_id', $magangIds)->count();
+
+        $pressReleaseCount = 0;
+        if ($selectedStatus !== 'berakhir') {
+            $prQuery = Kerjasama::query()
+                ->where('jenis_dokumen_id', 9)
+                ->where('status_workflow', '!=', 'Ditolak');
+
+            if ($selectedYear !== 'all') {
+                $prQuery->where(function ($q) use ($selectedYear) {
+                    $q->where('tahun', $selectedYear)
+                        ->orWhere(function ($sub) use ($selectedYear) {
+                            $sub->whereNull('tahun')->whereYear('tanggal_awal', $selectedYear);
+                        })
+                        ->orWhere(function ($sub) use ($selectedYear) {
+                            $sub->whereNull('tahun')->whereNull('tanggal_awal')->whereYear('created_at', $selectedYear);
+                        });
+                });
+            }
+
+            $pressReleaseCount = $prQuery->count();
+        }
+
+        $mitraAktif = Mitra::query()
+            ->whereHas('kerjasamas', function ($query): void {
+                $query->where('jenis_dokumen_id', 1)
+                    ->where(function ($dateQuery): void {
+                        $dateQuery->whereNull('tanggal_akhir')
+                            ->orWhereDate('tanggal_akhir', '>', now()->addMonth());
+                    });
+            })
+            ->count();
+
+        $pembilangIku5 = $iaMagangCount + $pressReleaseCount;
+        $iku5Score = $mitraAktif > 0 ? ($pembilangIku5 / $mitraAktif) * 100 : 0.0;
+
+        $iku5Title = $selectedYear === 'all'
+            ? "IKU 5{$statusSuffix}"
+            : "IKU 5 ({$selectedYear}){$statusSuffix}";
+
+        $stats[] = Stat::make(
+            $iku5Title,
+            number_format($iku5Score, 2, ',', '.') . '%'
+        )
+            ->description("{$iaMagangCount} IA Magang + {$pressReleaseCount} Press Release ÷ {$mitraAktif} Mitra Aktif × 100")
+            ->descriptionIcon('heroicon-m-chart-bar')
+            ->color($iku5Score > 0 ? 'info' : 'gray');
 
         // 2. Daftar Seluruh Master Jurusan
         $jurusans = MasterJurusan::orderBy('nama_jurusan')->get();

@@ -32,15 +32,15 @@ class IaResource extends Resource
 
     protected static \UnitEnum|string|null $navigationGroup = 'Data Kerjasama';
 
-    protected static ?string $navigationLabel = 'Data IA';
+    protected static ?string $navigationLabel = 'Data IA / Laporan Kegiatan';
 
-    protected static ?string $modelLabel = 'Data IA';
+    protected static ?string $modelLabel = 'Data IA / Laporan Kegiatan';
 
-    protected static ?string $pluralModelLabel = 'Data IA';
+    protected static ?string $pluralModelLabel = 'Data IA / Laporan Kegiatan';
 
     protected static ?string $slug = 'data-ia';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 4;
 
     public static function canViewAny(): bool
     {
@@ -102,18 +102,38 @@ class IaResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with(['mitra', 'provinsi', 'kota', 'prodis.jurusan', 'jurusans'])
-            ->where('jenis_dokumen_id', 4); // 4 = IA
+            ->with(['mitra', 'provinsi', 'kota', 'prodis.jurusan', 'jurusans', 'jenisDokumen'])
+            ->whereIn('jenis_dokumen_id', [4, 9]); // 4 = IA, 9 = Press Release
     }
 
     public static function form(Schema $schema): Schema
     {
+        $isPressRelease = fn ($get, ?Model $record = null): bool => (int) ($get('jenis_dokumen_id') ?? $record?->jenis_dokumen_id ?? 4) === 9;
+
         return $schema->schema([
             Section::make('Informasi Utama')
                 ->schema([
+                    Forms\Components\TextInput::make('link_press_release')
+                        ->label('Link Press Release')
+                        ->placeholder('https://polinema.ac.id/berita/...')
+                        ->url()
+                        ->maxLength(500)
+                        ->hintAction(\App\Services\GeminiPressReleaseService::getAutoFillAction())
+                        ->required(fn ($get, ?Model $record): bool => $isPressRelease($get, $record))
+                        ->visible(fn ($get, ?Model $record): bool => $isPressRelease($get, $record))
+                        ->dehydrated(fn ($get, ?Model $record): bool => $isPressRelease($get, $record))
+                        ->afterStateHydrated(function (Forms\Components\TextInput $component, ?Model $record): void {
+                            if ($record && (int) $record->jenis_dokumen_id === 9) {
+                                $component->state($record->link_dokumen);
+                            }
+                        })
+                        ->helperText('Tempel URL berita, lalu klik Ambil dari Tautan jika ingin mengisi otomatis.')
+                        ->columnSpanFull(),
                     Forms\Components\FileUpload::make('link_dokumen')
                         ->label('Berkas IA')
-                        ->required()
+                        ->required(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record))
+                        ->visible(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record))
+                        ->dehydrated(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record))
                         ->hintAction(\App\Services\GeminiOcrService::getAutoFillAction('IA'))
                         ->disk('google')
                         ->directory(function (callable $get) {
@@ -143,10 +163,24 @@ class IaResource extends Resource
                     Forms\Components\Hidden::make('ai_detected_reason')->dehydrated(),
                     Forms\Components\TextInput::make('judul')->label('Judul')->maxLength(255)->required()->columnSpanFull(),
                     Forms\Components\Select::make('parent_id')
-                        ->label('Referensi MoU')
-                        ->options(function (\Filament\Schemas\Components\Utilities\Get $get) {
+                        ->label(fn ($get, ?Model $record): string => $isPressRelease($get, $record) ? 'Dokumen Rujukan (Opsional)' : 'Referensi MoU')
+                        ->options(function (\Filament\Schemas\Components\Utilities\Get $get, ?Model $record) use ($isPressRelease) {
                             $mitraId = $get('mitra_id');
                             if (! $mitraId) return [];
+                            if ($isPressRelease($get, $record)) {
+                                return \App\Models\Kerjasama::query()
+                                    ->where('mitra_id', '=', $mitraId, 'and')
+                                    ->whereIn('jenis_dokumen_id', [1, 2, 3, 4, 5, 6])
+                                    ->with('jenisDokumen')
+                                    ->whereNotNull('judul')
+                                    ->where('judul', '!=', '')
+                                    ->get()
+                                    ->mapWithKeys(function ($item) {
+                                        $tipe = $item->jenisDokumen?->nama ?? 'Dokumen';
+                                        return [$item->id => "{$tipe} - {$item->judul}"];
+                                    })
+                                    ->all();
+                            }
                             return \App\Models\Kerjasama::query()
                                 ->where('mitra_id', '=', $mitraId, 'and')
                                 ->where('jenis_dokumen_id', '=', 1, 'and') // MoU
@@ -160,6 +194,7 @@ class IaResource extends Resource
                         ->preload(),
                     Forms\Components\Select::make('pks_id')
                         ->label('Referensi PKS')
+                        ->visible(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record))
                         ->options(function (\Filament\Schemas\Components\Utilities\Get $get) {
                             $mitraId = $get('mitra_id');
                             if (! $mitraId) return [];
@@ -180,7 +215,7 @@ class IaResource extends Resource
             Section::make('Detail Kemitraan')
                 ->schema([
                     Forms\Components\Select::make('mitra_id')
-                        ->label('Nama Mitra')
+                        ->label(fn ($get, ?Model $record): string => $isPressRelease($get, $record) ? 'Nama Mitra (Opsional)' : 'Nama Mitra')
                         ->relationship('mitra', 'nama_mitra')
                         ->searchable()
                         ->preload()
@@ -189,7 +224,11 @@ class IaResource extends Resource
                         ->createOptionUsing(function (array $data) {
                             return \App\Models\Mitra::query()->create($data)->getKey();
                         })
-                        ->required(),
+                        ->required(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record)),
+                    Forms\Components\Toggle::make('is_mitra_anonim')
+                        ->label('Sembunyikan Nama Mitra untuk Publik (Anonymize)')
+                        ->visible(fn ($get, ?Model $record): bool => $isPressRelease($get, $record) && ! empty($get('mitra_id')))
+                        ->columnSpanFull(),
                     Forms\Components\Select::make('jenis')
                         ->label('Cakupan (DN/LN)')
                         ->options([
@@ -205,12 +244,12 @@ class IaResource extends Resource
                         ->searchable()
                         ->preload()
                         ->live()
-                        ->required(),
+                        ->required(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record)),
                     Forms\Components\Toggle::make('tampilkan_di_landing_page')
-                        ->label('Tampilkan di Landing Page')
+                        ->label('Tampilkan untuk umum')
                         ->default(true)
-                        ->helperText('Jika dimatikan, IA Magang ini tidak tampil di tab Dokumentasi Kegiatan Landing Page.')
-                        ->visible(fn ($get): bool => \App\Models\MasterKegiatan::isMagangId($get('bidang_id')))
+                        ->helperText('Jika dimatikan, IA Magang ini tidak ditampilkan kepada publik.')
+                        ->visible(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record) && \App\Models\MasterKegiatan::isMagangId($get('bidang_id')))
                         ->dehydrated()
                         ->columnSpanFull(),
                 ])
@@ -219,12 +258,16 @@ class IaResource extends Resource
             Section::make('Administrasi Dokumen')
                 ->schema([
                     Forms\Components\TextInput::make('nomor_dokumen_polinema')
-                        ->label('Nomor IA Polinema')
-                        ->required()
+                        ->label(fn ($get, ?Model $record): string => $isPressRelease($get, $record) ? 'Nomor Surat Tugas / Referensi (Opsional)' : 'Nomor IA Polinema')
+                        ->required(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record))
                         ->maxLength(100)
                         ->dehydrated(false)
                         ->afterStateHydrated(function (Forms\Components\TextInput $component, ?Model $record) {
                             if ($record && $record->nomor_dokumen) {
+                                if ((int) $record->jenis_dokumen_id === 9) {
+                                    $component->state(trim($record->nomor_dokumen));
+                                    return;
+                                }
                                 $parts = explode("\n", str_replace("\r", "", $record->nomor_dokumen));
                                 if (count($parts) === 1 && strpos($record->nomor_dokumen, ' ') !== false) {
                                     $parts = explode(' ', $record->nomor_dokumen, 2);
@@ -232,8 +275,11 @@ class IaResource extends Resource
                                 $component->state(trim($parts[0] ?? ''));
                             }
                         })
-                        ->rule(function (?Model $record) {
-                            return function ($attribute, $value, $fail) use ($record) {
+                        ->rule(function (?Model $record, $get) use ($isPressRelease) {
+                            return function ($attribute, $value, $fail) use ($record, $get, $isPressRelease) {
+                                if ($isPressRelease($get, $record) || blank($value)) {
+                                    return;
+                                }
                                 $query = \App\Models\Kerjasama::query()
                                     ->where(function ($q) use ($value) {
                                         $q->where('nomor_dokumen', $value)
@@ -249,10 +295,11 @@ class IaResource extends Resource
                         }),
                     Forms\Components\TextInput::make('nomor_dokumen_mitra')
                         ->label('Nomor IA Mitra')
+                        ->visible(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record))
                         ->maxLength(100)
                         ->dehydrated(false)
                         ->afterStateHydrated(function (Forms\Components\TextInput $component, ?Model $record) {
-                            if ($record && $record->nomor_dokumen) {
+                            if ($record && $record->nomor_dokumen && (int) $record->jenis_dokumen_id !== 9) {
                                 $parts = explode("\n", str_replace("\r", "", $record->nomor_dokumen));
                                 if (count($parts) === 1 && strpos($record->nomor_dokumen, ' ') !== false) {
                                     $parts = explode(' ', $record->nomor_dokumen, 2);
@@ -261,8 +308,11 @@ class IaResource extends Resource
                             }
                         }),
                     Forms\Components\Hidden::make('nomor_dokumen')
-                        ->dehydrateStateUsing(function (\Filament\Schemas\Components\Utilities\Get $get) {
+                        ->dehydrateStateUsing(function (\Filament\Schemas\Components\Utilities\Get $get, ?Model $record) use ($isPressRelease) {
                             $pol = trim($get('nomor_dokumen_polinema') ?? '');
+                            if ($isPressRelease($get, $record)) {
+                                return $pol !== '' ? $pol : null;
+                            }
                             $mit = trim($get('nomor_dokumen_mitra') ?? '');
                             if (empty($pol) && empty($mit)) {
                                 return null;
@@ -276,11 +326,11 @@ class IaResource extends Resource
                             return $pol . "\n" . $mit;
                         }),
                     Forms\Components\DatePicker::make('tanggal_awal')
-                        ->label('Tanggal Berlaku')
+                        ->label(fn ($get, ?Model $record): string => $isPressRelease($get, $record) ? 'Tanggal Terbit Berita' : 'Tanggal Berlaku')
                         ->required()
                         ->live()
-                        ->afterStateUpdated(function ($state, callable $set, callable $get) {
-                            if (!empty($state) && empty($get('tanggal_akhir'))) {
+                        ->afterStateUpdated(function ($state, callable $set, callable $get, ?Model $record) use ($isPressRelease) {
+                            if (! $isPressRelease($get, $record) && !empty($state) && empty($get('tanggal_akhir'))) {
                                 try {
                                     $raw = trim((string) $state);
                                     if (preg_match('/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/', $raw, $m)) {
@@ -296,7 +346,8 @@ class IaResource extends Resource
                         }),
                     Forms\Components\DatePicker::make('tanggal_akhir')
                         ->label('Tanggal Akhir')
-                        ->required()
+                        ->visible(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record))
+                        ->required(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record))
                         ->helperText('Diutamakan sesuai yang tertera di dokumen. Jika tidak disebutkan di dokumen IA, otomatis berlaku 1 tahun.'),
                 ])
                 ->columns(2),
@@ -343,10 +394,30 @@ class IaResource extends Resource
                             'Perpanjangan' => 'Perpanjangan (Extension)',
                         ])
                         ->default('Baru')
-                        ->required(),
+                        ->visible(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record))
+                        ->required(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record)),
+                    Forms\Components\Select::make('status_workflow')
+                        ->label('Status Verifikasi')
+                        ->options([
+                            'Proses' => 'Proses',
+                            'Selesai' => 'Selesai',
+                            'Ditolak' => 'Ditolak',
+                        ])
+                        ->visible(fn ($get, ?Model $record): bool => $isPressRelease($get, $record) && ! (\Illuminate\Support\Facades\Auth::user()?->isDosen() || \Illuminate\Support\Facades\Auth::user()?->isKoorMagang()))
+                        ->dehydrated(fn ($get, ?Model $record): bool => $isPressRelease($get, $record) && ! (\Illuminate\Support\Facades\Auth::user()?->isDosen() || \Illuminate\Support\Facades\Auth::user()?->isKoorMagang())),
                     Forms\Components\Hidden::make('jenis_dokumen_id')->default(4),
-                    Forms\Components\TextInput::make('link_perbaikan')->label('Link Perbaikan')->url()->maxLength(500),
+                    Forms\Components\TextInput::make('link_perbaikan')
+                        ->label('Link Perbaikan')
+                        ->url()
+                        ->maxLength(500)
+                        ->visible(fn ($get, ?Model $record): bool => ! $isPressRelease($get, $record)),
                     Forms\Components\TextInput::make('bukti_kegiatan')->label('Bukti Kegiatan')->url()->maxLength(500)->hidden()->dehydrated(false)->columnSpanFull(),
+                    Forms\Components\Textarea::make('feedback')
+                        ->label('Catatan Verifikasi / Evaluasi')
+                        ->rows(3)
+                        ->visible(fn ($get, ?Model $record): bool => $isPressRelease($get, $record) && ! (\Illuminate\Support\Facades\Auth::user()?->isDosen() || \Illuminate\Support\Facades\Auth::user()?->isKoorMagang()))
+                        ->hiddenOn('create')
+                        ->columnSpanFull(),
                 ])
                 ->columns(2),
         ]);
@@ -364,6 +435,13 @@ class IaResource extends Resource
                 ->limit(50)
                 ->tooltip(fn ($record) => $record->judul),
 
+            Tables\Columns\TextColumn::make('jenisDokumen.nama')
+                ->label('Jenis')
+                ->badge()
+                ->formatStateUsing(fn (?string $state, Model $record): string => (int) $record->jenis_dokumen_id === 9 ? 'Press Release' : ($state ?: 'IA'))
+                ->color(fn (Model $record): string => (int) $record->jenis_dokumen_id === 9 ? 'success' : 'primary')
+                ->sortable(),
+
             Tables\Columns\TextColumn::make('mitra.nama_mitra')
                 ->label('Nama Mitra')
                 ->searchable()
@@ -373,13 +451,37 @@ class IaResource extends Resource
                 ->default('-'),
 
             Tables\Columns\TextColumn::make('link_dokumen')
-                ->label('Dokumen')
-                ->formatStateUsing(fn ($state) => $state && $state !== '-' ? 'Lihat' : '-')
-                ->url(fn($state) => $state && $state !== '-' ? route('view-dokumen', ['path' => $state]) : null)
+                ->label('Dokumen / Berita')
+                ->formatStateUsing(function ($state, Model $record) {
+                    if (! $state || $state === '-') {
+                        return '-';
+                    }
+                    return (int) $record->jenis_dokumen_id === 9 ? 'Buka Berita' : 'Lihat';
+                })
+                ->url(function ($state, Model $record) {
+                    if (! $state || $state === '-') {
+                        return null;
+                    }
+                    return (int) $record->jenis_dokumen_id === 9
+                        ? $state
+                        : route('view-dokumen', ['path' => $state]);
+                })
                 ->openUrlInNewTab()
                 ->badge()
-                ->icon(fn ($state) => $state && $state !== '-' ? 'heroicon-o-eye' : null)
-                ->color(fn ($state) => $state && $state !== '-' ? 'primary' : 'gray')
+                ->icon(function ($state, Model $record) {
+                    if (! $state || $state === '-') {
+                        return null;
+                    }
+                    return (int) $record->jenis_dokumen_id === 9
+                        ? 'heroicon-o-arrow-top-right-on-square'
+                        : 'heroicon-o-eye';
+                })
+                ->color(function ($state, Model $record) {
+                    if (! $state || $state === '-') {
+                        return 'gray';
+                    }
+                    return (int) $record->jenis_dokumen_id === 9 ? 'success' : 'primary';
+                })
                 ->extraAttributes(fn ($state) => $state && $state !== '-' ? [
                     'style' => 'cursor: pointer; transition: opacity 0.2s;',
                     'onmouseover' => "this.style.opacity='0.6'",
@@ -414,17 +516,30 @@ class IaResource extends Resource
 
             Tables\Columns\BadgeColumn::make('status')
                 ->label('Status')
-                ->getStateUsing(fn (Model $record) => $record->status)
+                ->getStateUsing(fn (Model $record) => (int) $record->jenis_dokumen_id === 9 ? '-' : $record->status)
                 ->colors([
                     'success' => 'AKTIF',
                     'danger'  => 'BERAKHIR',
-                    'warning' => fn ($state) => ! in_array($state, ['AKTIF', 'BERAKHIR']),
+                    'warning' => fn ($state) => ! in_array($state, ['AKTIF', 'BERAKHIR', '-']),
+                    'gray'    => '-',
                 ]),
 
-            Tables\Columns\TextColumn::make('tampilkan_di_landing_page')
-                ->label('Landing Page')
+            Tables\Columns\TextColumn::make('status_workflow')
+                ->label('Verifikasi')
                 ->badge()
-                ->getStateUsing(fn (Model $record): string => \App\Models\MasterKegiatan::isMagangId($record->bidang_id)
+                ->default('-')
+                ->color(fn (?string $state): string => match ($state) {
+                    'Proses' => 'warning',
+                    'Selesai' => 'success',
+                    'Ditolak' => 'danger',
+                    default => 'gray',
+                })
+                ->toggleable(),
+
+            Tables\Columns\TextColumn::make('tampilkan_di_landing_page')
+                ->label('Tampil Umum')
+                ->badge()
+                ->getStateUsing(fn (Model $record): string => (int) $record->jenis_dokumen_id === 4 && \App\Models\MasterKegiatan::isMagangId($record->bidang_id)
                     ? ($record->tampilkan_di_landing_page ? 'Tampil' : 'Disembunyikan')
                     : '-')
                 ->color(fn (string $state): string => match ($state) {
@@ -436,6 +551,21 @@ class IaResource extends Resource
         ])
         ->paginated([10, 25, 50, 100])
         ->filters([
+    Tables\Filters\SelectFilter::make('jenis_dokumen_id')
+        ->label('Jenis Dokumen')
+        ->options([
+            4 => 'IA',
+            9 => 'Press Release',
+        ]),
+
+    Tables\Filters\SelectFilter::make('status_workflow')
+        ->label('Status Verifikasi')
+        ->options([
+            'Proses' => 'Proses',
+            'Selesai' => 'Selesai',
+            'Ditolak' => 'Ditolak',
+        ]),
+
     Tables\Filters\Filter::make('jurusan_prodi')
         ->form([
             \Filament\Forms\Components\Select::make('jurusans')
@@ -514,17 +644,17 @@ class IaResource extends Resource
 ])
         ->actions([
             \Filament\Actions\Action::make('toggleLandingVisibility')
-                ->label(fn (Kerjasama $record): string => $record->tampilkan_di_landing_page ? 'Sembunyikan di Landing' : 'Tampilkan di Landing')
+                ->label(fn (Kerjasama $record): string => $record->tampilkan_di_landing_page ? 'Sembunyikan dari umum' : 'Tampilkan untuk umum')
                 ->icon(fn (Kerjasama $record): string => $record->tampilkan_di_landing_page ? 'heroicon-o-eye-slash' : 'heroicon-o-eye')
                 ->color(fn (Kerjasama $record): string => $record->tampilkan_di_landing_page ? 'warning' : 'success')
-                ->visible(fn (Kerjasama $record): bool => static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id))
+                ->visible(fn (Kerjasama $record): bool => (int) $record->jenis_dokumen_id === 4 && static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id))
                 ->action(function (Kerjasama $record): void {
-                    abort_unless(static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id), 403);
+                    abort_unless((int) $record->jenis_dokumen_id === 4 && static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id), 403);
                     $next = ! (bool) $record->tampilkan_di_landing_page;
                     $record->update(['tampilkan_di_landing_page' => $next]);
 
                     \Filament\Notifications\Notification::make()
-                        ->title($next ? 'IA ditampilkan di Landing Page' : 'IA disembunyikan dari Landing Page')
+                        ->title($next ? 'IA ditampilkan untuk umum' : 'IA disembunyikan dari umum')
                         ->success()
                         ->send();
                 }),
@@ -535,25 +665,25 @@ class IaResource extends Resource
         ->bulkActions([
             \Filament\Actions\BulkActionGroup::make([
                 \Filament\Actions\BulkAction::make('hideFromLanding')
-                    ->label('Sembunyikan dari Landing Page')
+                    ->label('Sembunyikan dari umum')
                     ->icon('heroicon-o-eye-slash')
                     ->color('warning')
                     ->deselectRecordsAfterCompletion()
                     ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
                         foreach ($records as $record) {
-                            if (static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id)) {
+                            if ((int) $record->jenis_dokumen_id === 4 && static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id)) {
                                 $record->update(['tampilkan_di_landing_page' => false]);
                             }
                         }
                     }),
                 \Filament\Actions\BulkAction::make('showOnLanding')
-                    ->label('Tampilkan di Landing Page')
+                    ->label('Tampilkan untuk umum')
                     ->icon('heroicon-o-eye')
                     ->color('success')
                     ->deselectRecordsAfterCompletion()
                     ->action(function (\Illuminate\Database\Eloquent\Collection $records): void {
                         foreach ($records as $record) {
-                            if (static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id)) {
+                            if ((int) $record->jenis_dokumen_id === 4 && static::canEdit($record) && \App\Models\MasterKegiatan::isMagangId($record->bidang_id)) {
                                 $record->update(['tampilkan_di_landing_page' => true]);
                             }
                         }
@@ -567,8 +697,23 @@ class IaResource extends Resource
     public static function infolist(Schema $schema): Schema
     {
         return $schema->schema([
-            \Filament\Schemas\Components\Section::make('Detail IA')->columnSpan('full')
+            \Filament\Schemas\Components\Section::make(fn (?Model $record): string => (int) ($record?->jenis_dokumen_id ?? 4) === 9 ? 'Detail Press Release' : 'Detail IA')->columnSpan('full')
                 ->schema([
+                    \Filament\Infolists\Components\TextEntry::make('jenisDokumen.nama')
+                        ->label('Jenis Dokumen')
+                        ->badge()
+                        ->formatStateUsing(fn (?string $state, Model $record): string => (int) $record->jenis_dokumen_id === 9 ? 'Press Release' : ($state ?: 'IA'))
+                        ->color(fn (Model $record): string => (int) $record->jenis_dokumen_id === 9 ? 'success' : 'primary'),
+                    \Filament\Infolists\Components\TextEntry::make('status_workflow')
+                        ->label('Status Verifikasi')
+                        ->badge()
+                        ->default('-')
+                        ->color(fn (?string $state): string => match ($state) {
+                            'Proses' => 'warning',
+                            'Selesai' => 'success',
+                            'Ditolak' => 'danger',
+                            default => 'gray',
+                        }),
                     \Filament\Infolists\Components\TextEntry::make('jenis')
                         ->label('Cakupan (DN/LN)')
                         ->default('-')
@@ -621,9 +766,12 @@ class IaResource extends Resource
                         ->default('-')
                         ->columnSpanFull(),
                     \Filament\Infolists\Components\TextEntry::make('nomor_polinema')
-    ->label('Nomor Polinema')
+    ->label(fn (Model $record): string => (int) $record->jenis_dokumen_id === 9 ? 'Nomor Surat Tugas / Referensi' : 'Nomor Polinema')
     ->getStateUsing(function ($record) {
         if (!$record->nomor_dokumen) return null;
+        if ((int) $record->jenis_dokumen_id === 9) {
+            return trim($record->nomor_dokumen);
+        }
         $parts = explode("\n", str_replace("\r", "", $record->nomor_dokumen));
         if (count($parts) === 1 && strpos($record->nomor_dokumen, ' ') !== false) {
             $parts = explode(' ', $record->nomor_dokumen, 2);
@@ -633,6 +781,7 @@ class IaResource extends Resource
 
 \Filament\Infolists\Components\TextEntry::make('nomor_mitra')
     ->label('Nomor Mitra')
+    ->visible(fn (Model $record): bool => (int) $record->jenis_dokumen_id !== 9)
     ->getStateUsing(function ($record) {
         if (!$record->nomor_dokumen) return null;
         $parts = explode("\n", str_replace("\r", "", $record->nomor_dokumen));
@@ -642,9 +791,15 @@ class IaResource extends Resource
         return trim($parts[1] ?? '-');
     })->default('-'),
                     \Filament\Infolists\Components\TextEntry::make('tahun')->label('Tahun')->default('-'),
-                    \Filament\Infolists\Components\TextEntry::make('tanggal_awal')->label('Tgl. Berlaku')->date('d/m/Y'),
-                    \Filament\Infolists\Components\TextEntry::make('tanggal_akhir')->label('Tgl. Berakhir')->date('d/m/Y'),
+                    \Filament\Infolists\Components\TextEntry::make('tanggal_awal')
+                        ->label(fn (Model $record): string => (int) $record->jenis_dokumen_id === 9 ? 'Tanggal Terbit Berita' : 'Tgl. Berlaku')
+                        ->date('d/m/Y'),
+                    \Filament\Infolists\Components\TextEntry::make('tanggal_akhir')
+                        ->label('Tgl. Berakhir')
+                        ->date('d/m/Y')
+                        ->visible(fn (Model $record): bool => (int) $record->jenis_dokumen_id !== 9),
                     \Filament\Infolists\Components\TextEntry::make('status')->label('Status')->badge()
+                        ->visible(fn (Model $record): bool => (int) $record->jenis_dokumen_id !== 9)
                         ->getStateUsing(fn (Model $record) => $record->status)
                         ->colors([
                             'AKTIF' => 'success',
@@ -652,19 +807,41 @@ class IaResource extends Resource
                             'AKAN BERAKHIR' => 'warning',
                         ]),
                     \Filament\Infolists\Components\TextEntry::make('tampilkan_di_landing_page')
-                        ->label('Tampil di Landing Page')
+                        ->label('Tampilkan untuk umum')
                         ->badge()
-                        ->visible(fn (Model $record): bool => \App\Models\MasterKegiatan::isMagangId($record->bidang_id))
+                        ->visible(fn (Model $record): bool => (int) $record->jenis_dokumen_id === 4 && \App\Models\MasterKegiatan::isMagangId($record->bidang_id))
                         ->getStateUsing(fn (Model $record): string => $record->tampilkan_di_landing_page ? 'Ditampilkan' : 'Disembunyikan')
                         ->color(fn (string $state): string => $state === 'Ditampilkan' ? 'success' : 'gray'),
                     \Filament\Infolists\Components\TextEntry::make('link_dokumen')
-                        ->label('Link Dokumen')
-                        ->url(fn($state) => $state && $state !== '-' ? route('view-dokumen', ['path' => $state]) : null)
+                        ->label(fn (Model $record): string => (int) $record->jenis_dokumen_id === 9 ? 'Tautan Berita' : 'Link Dokumen')
+                        ->formatStateUsing(fn ($state, Model $record): string => ($state && $state !== '-')
+                            ? ((int) $record->jenis_dokumen_id === 9 ? 'Buka Tautan Berita' : $state)
+                            : '-')
+                        ->url(fn ($state, Model $record) => $state && $state !== '-'
+                            ? ((int) $record->jenis_dokumen_id === 9 ? $state : route('view-dokumen', ['path' => $state]))
+                            : null)
                         ->openUrlInNewTab()
+                        ->icon(fn ($state, Model $record) => ($state && $state !== '-' && (int) $record->jenis_dokumen_id === 9) ? 'heroicon-o-arrow-top-right-on-square' : null)
+                        ->color(fn ($state, Model $record) => ($state && $state !== '-') ? ((int) $record->jenis_dokumen_id === 9 ? 'success' : 'primary') : 'gray')
                         ->default('-')
                         ->columnSpanFull(),
-                    \Filament\Infolists\Components\TextEntry::make('link_perbaikan')->label('Link Perbaikan')->url(fn($state) => $state !== '-' ? $state : null)->default('-')->columnSpanFull(),
-                    \Filament\Infolists\Components\TextEntry::make('bukti_kegiatan')->label('Bukti Kegiatan')->url(fn($state) => $state !== '-' ? $state : null)->default('-')->columnSpanFull(),
+                    \Filament\Infolists\Components\TextEntry::make('link_perbaikan')
+                        ->label('Link Perbaikan')
+                        ->visible(fn (Model $record): bool => (int) $record->jenis_dokumen_id !== 9)
+                        ->url(fn($state) => $state !== '-' ? $state : null)
+                        ->default('-')
+                        ->columnSpanFull(),
+                    \Filament\Infolists\Components\TextEntry::make('bukti_kegiatan')
+                        ->label('Bukti Kegiatan')
+                        ->visible(fn (Model $record): bool => (int) $record->jenis_dokumen_id !== 9)
+                        ->url(fn($state) => $state !== '-' ? $state : null)
+                        ->default('-')
+                        ->columnSpanFull(),
+                    \Filament\Infolists\Components\TextEntry::make('feedback')
+                        ->label('Catatan Verifikasi / Evaluasi')
+                        ->visible(fn (Model $record): bool => (int) $record->jenis_dokumen_id === 9 && filled($record->feedback))
+                        ->color(fn (Model $record): string => $record->status_workflow === 'Ditolak' ? 'danger' : 'gray')
+                        ->columnSpanFull(),
                 ])
                 ->columns(2),
 
@@ -716,6 +893,9 @@ class IaResource extends Resource
                             TextEntry::make('judul')
                                 ->label('Judul Kegiatan')
                                 ->url(function ($record) {
+                                    if ((int) $record->jenis_dokumen_id === 9) {
+                                        return static::getUrl('view', ['record' => $record]);
+                                    }
                                     return PelaporanKegiatanResource::getUrl(
                                         'view',
                                         ['record' => $record]

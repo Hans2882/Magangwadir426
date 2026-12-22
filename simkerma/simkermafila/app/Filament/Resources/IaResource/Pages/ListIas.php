@@ -28,7 +28,7 @@ class ListIAs extends ListRecords
                 ->label('Lihat API')
                 ->icon('heroicon-o-code-bracket')
                 ->visible(fn () => ! \Illuminate\Support\Facades\Auth::user()?->isDosen())
-                ->modalHeading('API Data IA')
+                ->modalHeading('API Data IA / Laporan Kegiatan')
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Tutup')
                 ->modalContent(function () {
@@ -104,6 +104,12 @@ class ListIAs extends ListRecords
                 ->icon('heroicon-o-document-plus')
                 ->color('primary')
                 ->url(fn (): string => \App\Filament\Pages\TambahDokumenBaru::getUrl()),
+
+            Action::make('tambah_press_release')
+                ->label('Tambah Press Release')
+                ->icon('heroicon-o-newspaper')
+                ->color('info')
+                ->url(fn (): string => \App\Filament\Pages\TambahPressRelease::getUrl()),
 
             Actions\CreateAction::make()
                 ->label('Tambah Manual IA')

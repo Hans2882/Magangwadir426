@@ -250,17 +250,17 @@ class GeminiPressReleaseService
     public static function getAutoFillAction(): Action
     {
         return Action::make('autofill_press_release')
-            ->label('Auto-Fill via AI')
-            ->icon('heroicon-m-sparkles')
-            ->modalHeading('Auto-Fill Press Release via AI')
-            ->modalDescription('Sistem akan membaca isi artikel berita dan mengekstrak judul, tanggal terbit, mitra, serta jurusan/prodi secara otomatis.')
-            ->modalSubmitActionLabel('Mulai Ekstrak')
+            ->label('Ambil dari Tautan')
+            ->icon('heroicon-m-link')
+            ->modalHeading('Ambil Data dari Tautan Berita')
+            ->modalDescription('Membaca halaman berita untuk mengisi judul, tanggal terbit, mitra, dan unit terkait.')
+            ->modalSubmitActionLabel('Ambil Data')
             ->form([
                 Forms\Components\Textarea::make('manual_text')
-                    ->label('Atau Tempel Teks Artikel Berita (Opsional)')
-                    ->placeholder('Tempelkan teks berita di sini jika tautan website terkunci, memerlukan login, atau gagal dijangkau server...')
+                    ->label('Tempel Teks Berita (Opsional)')
+                    ->placeholder('Gunakan kolom ini jika tautan tidak dapat diakses langsung...')
                     ->rows(6)
-                    ->helperText('Kosongkan jika ingin sistem membaca langsung dari Link Press Release yang sudah diisi.'),
+                    ->helperText('Biarkan kosong jika ingin membaca langsung dari Link Press Release.'),
             ])
             ->action(function ($get, $set, array $data) {
                 $manualText = trim($data['manual_text'] ?? '');
@@ -284,7 +284,7 @@ class GeminiPressReleaseService
                     $titleHint = 'Manual Pasted Article';
                 } else {
                     Notification::make()
-                        ->title('Mengunduh Halaman Berita...')
+                        ->title('Membaca halaman berita...')
                         ->info()
                         ->send();
 
@@ -304,7 +304,7 @@ class GeminiPressReleaseService
                 }
 
                 Notification::make()
-                    ->title('Menganalisis Berita dengan AI...')
+                    ->title('Memproses isi berita...')
                     ->info()
                     ->send();
 

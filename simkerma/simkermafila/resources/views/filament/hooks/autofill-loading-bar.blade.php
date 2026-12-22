@@ -177,7 +177,8 @@
             if (
                 btnText.includes('Mulai Baca Berkas') ||
                 btnText.includes('Mulai Proses') ||
-                btnText.includes('Mulai Ekstrak')
+                btnText.includes('Mulai Ekstrak') ||
+                btnText.includes('Ambil Data')
             ) {
                 return true;
             }
@@ -336,7 +337,10 @@
 
             const modal = btn.closest('.fi-modal');
             const isDocAutofill = isAutofillConfirmAction(btn, modal);
-            const isPressRelease = text.includes('Mulai Ekstrak') || (modal && (modal.innerText || '').includes('Auto-Fill Press Release'));
+            const isPressRelease =
+                text.includes('Mulai Ekstrak') ||
+                text.includes('Ambil Data') ||
+                (modal && ((modal.innerText || '').includes('Auto-Fill Press Release') || (modal.innerText || '').includes('Ambil Data dari Tautan Berita')));
 
             if (isDocAutofill && !isPressRelease) {
                 const localFile = window.SimkermaClientOcr?.findLocalUploadFile?.(lastAutofillFieldRoot);
@@ -363,7 +367,11 @@
 
             const modalText = modal.innerText || modal.textContent || '';
             const isDocAutofill = modalText.includes('Baca Dokumen Otomatis') || modalText.includes('Ekstrak Data Otomatis') || modalText.includes('Mulai Baca Berkas');
-            const isPressRelease = modalText.includes('Auto-Fill Press Release') || modalText.includes('Mulai Ekstrak');
+            const isPressRelease =
+                modalText.includes('Auto-Fill Press Release') ||
+                modalText.includes('Ambil Data dari Tautan Berita') ||
+                modalText.includes('Mulai Ekstrak') ||
+                modalText.includes('Ambil Data');
 
             if (isDocAutofill && !isPressRelease) {
                 const localFile = window.SimkermaClientOcr?.findLocalUploadFile?.(lastAutofillFieldRoot);

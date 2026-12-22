@@ -106,6 +106,16 @@
                 </div>
             @endforelse
         </div>
+
+        @if ($caseStudies->hasPages())
+            <div class="pagination-container">
+                {{ $caseStudies->links() }}
+            </div>
+        @elseif ($caseStudies->total() > 0)
+            <div class="table-count-footer">
+                Menampilkan {{ $caseStudies->total() }} dokumentasi kegiatan
+            </div>
+        @endif
     @elseif($activeTab === 'pressReleases')
         <div class="cs-filter-bar">
             <div class="cs-filter-fields">
@@ -211,7 +221,7 @@
     @elseif($activeTab === 'mitra')
         @php
             // $showContactColumns sudah dihitung di render() berdasarkan role + toggle.
-            $totalColumns = $showContactColumns ? 7 : 4;
+            $totalColumns = $showContactColumns ? 6 : 3;
 
             $activeMitraFilterCount =
                 (int) ($mitraStatus !== 'AKTIF') +
@@ -467,21 +477,6 @@
                                 </button>
                             </th>
                             <th>Kategori</th>
-                            <th aria-sort="{{ $mitraSortBy === 'qs_rank' ? ($mitraSortDir === 'asc' ? 'ascending' : 'descending') : 'none' }}">
-                                <button type="button" wire:click="sortMitraBy('qs_rank')"
-                                    class="table-sort-btn {{ $mitraSortBy === 'qs_rank' ? 'is-active' : '' }}">
-                                    <span>QS Rank</span>
-                                    <svg class="sort-icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                                        @if ($mitraSortBy === 'qs_rank' && $mitraSortDir === 'asc')
-                                            <path d="M8 4l3.5 4.5h-7L8 4z" />
-                                        @elseif ($mitraSortBy === 'qs_rank' && $mitraSortDir === 'desc')
-                                            <path d="M8 12L4.5 7.5h7L8 12z" />
-                                        @else
-                                            <path d="M8 3.5l3 3.5H5l3-3.5zm0 9l-3-3.5h6l-3 3.5z" opacity="0.5" />
-                                        @endif
-                                    </svg>
-                                </button>
-                            </th>
                             @if ($showContactColumns)
                                 <th>Telepon</th>
                                 <th>Email</th>
@@ -504,9 +499,6 @@
                                     @else
                                         <span class="text-empty">—</span>
                                     @endif
-                                </td>
-                                <td class="col-qs-rank">
-                                    {{ $mitra->qs_rank ? '#' . $mitra->qs_rank : '—' }}
                                 </td>
 
                                 @if ($showContactColumns)
@@ -1507,12 +1499,6 @@
             color: #94a3b8;
         }
 
-        .col-qs-rank {
-            font-variant-numeric: tabular-nums;
-            white-space: nowrap;
-            color: var(--text-muted);
-        }
-
         .col-telepon {
             white-space: nowrap;
             font-variant-numeric: tabular-nums;
@@ -2379,7 +2365,6 @@
             color: #f8fafc;
         }
 
-        .dark .col-qs-rank,
         .dark .col-alamat {
             color: #94a3b8;
         }

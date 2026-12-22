@@ -147,6 +147,22 @@ class ListMitras extends ListRecords
         return 'dalam_negeri';
     }
 
+    public function updatedActiveTab(): void
+    {
+        parent::updatedActiveTab();
+
+        if ($this->activeTab !== 'luar_negeri') {
+            $this->tableFilters['negara'] = ['value' => null];
+            $this->tableDeferredFilters['negara'] = ['value' => null];
+        } else {
+            $this->tableFilters['negara'] ??= ['value' => null];
+            $this->tableDeferredFilters['negara'] ??= ['value' => null];
+        }
+
+        unset($this->cachedSchemas['tableFiltersForm']);
+        $this->cacheSchema('tableFiltersForm');
+    }
+
     protected function getTableQuery(): Builder
     {
         $query = static::getResource()::getEloquentQuery();
@@ -199,10 +215,7 @@ class ListMitras extends ListRecords
                     ->formatStateUsing(fn ($state) => $state ? '#' . $state : '-')
                     ->default('-')
                     ->sortable()
-                    ->visible(
-                        fn ($livewire) =>
-                            $livewire->isMahasiswaUser() && $livewire->activeTab === 'luar_negeri'
-                    ),
+                    ->visible(false),
 
                 Tables\Columns\TextColumn::make('telepon')
                     ->label('No. Telepon')
@@ -304,9 +317,11 @@ class ListMitras extends ListRecords
                     ->relationship('negara', 'nama_negara')
                     ->searchable()
                     ->preload()
-                    ->visible(
-                        fn ($livewire) =>
-                            $livewire->activeTab === 'luar_negeri'
+                    ->optionsLimit(300)
+                    ->modifyFormFieldUsing(
+                        fn ($field) => $field->visible(
+                            fn ($livewire) => $livewire->activeTab === 'luar_negeri'
+                        )
                     ),
 
                 /*
