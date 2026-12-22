@@ -147,6 +147,19 @@ class ListMitras extends ListRecords
         return 'dalam_negeri';
     }
 
+    public function updatedActiveTab(): void
+    {
+        parent::updatedActiveTab();
+
+        if ($this->activeTab !== 'luar_negeri') {
+            data_forget($this->tableFilters, 'negara');
+            data_forget($this->tableDeferredFilters, 'negara');
+        }
+
+        unset($this->cachedSchemas['tableFiltersForm']);
+        $this->cacheSchema('tableFiltersForm');
+    }
+
     protected function getTableQuery(): Builder
     {
         $query = static::getResource()::getEloquentQuery();
@@ -304,6 +317,7 @@ class ListMitras extends ListRecords
                     ->relationship('negara', 'nama_negara')
                     ->searchable()
                     ->preload()
+                    ->optionsLimit(300)
                     ->visible(
                         fn ($livewire) =>
                             $livewire->activeTab === 'luar_negeri'

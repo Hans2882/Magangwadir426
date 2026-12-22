@@ -28,7 +28,7 @@ class ListIAs extends ListRecords
                 ->label('Lihat API')
                 ->icon('heroicon-o-code-bracket')
                 ->visible(fn () => ! \Illuminate\Support\Facades\Auth::user()?->isDosen())
-                ->modalHeading('API Data IA')
+                ->modalHeading('API Data IA / Laporan Kegiatan')
                 ->modalSubmitAction(false)
                 ->modalCancelActionLabel('Tutup')
                 ->modalContent(function () {

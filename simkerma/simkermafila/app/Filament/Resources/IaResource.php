@@ -32,11 +32,11 @@ class IaResource extends Resource
 
     protected static \UnitEnum|string|null $navigationGroup = 'Data Kerjasama';
 
-    protected static ?string $navigationLabel = 'Data IA';
+    protected static ?string $navigationLabel = 'Data IA / Laporan Kegiatan';
 
-    protected static ?string $modelLabel = 'Data IA';
+    protected static ?string $modelLabel = 'Data IA / Laporan Kegiatan';
 
-    protected static ?string $pluralModelLabel = 'Data IA';
+    protected static ?string $pluralModelLabel = 'Data IA / Laporan Kegiatan';
 
     protected static ?string $slug = 'data-ia';
 
