@@ -235,7 +235,7 @@ class IaJurusanOverview extends BaseWidget
 
         $stats[] = Stat::make(
             $iku5Title,
-            number_format($iku5Score, 2, ',', '.')
+            number_format($iku5Score, 2, ',', '.') . '%'
         )
             ->description("{$iaMagangCount} IA Magang + {$pressReleaseCount} Press Release ÷ {$mitraAktif} Mitra Aktif × 100")
             ->descriptionIcon('heroicon-m-chart-bar')

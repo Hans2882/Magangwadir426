@@ -128,6 +128,7 @@ class LandingPage extends Component
         $this->caseStudyYear = '';
         $this->caseStudyDateFrom = '';
         $this->caseStudyDateTo = '';
+        $this->resetPage('caseStudiesPage');
     }
 
     public function resetPressReleaseFilters(): void
@@ -155,6 +156,14 @@ class LandingPage extends Component
             $this->resetPage();
         }
 
+        if (in_array($property, [
+            'caseStudyYear',
+            'caseStudyDateFrom',
+            'caseStudyDateTo',
+        ], true)) {
+            $this->resetPage('caseStudiesPage');
+        }
+
         if ($property === 'mitraJurusans') {
             $this->mitraProdis = [];
         }
@@ -177,7 +186,7 @@ class LandingPage extends Component
 
     public function sortMitraBy(string $column): void
     {
-        if (! in_array($column, ['nama_mitra', 'negara', 'qs_rank'], true)) {
+        if (! in_array($column, ['nama_mitra', 'negara'], true)) {
             return;
         }
 
@@ -451,7 +460,7 @@ class LandingPage extends Component
         $caseStudies = $caseStudyQuery
             ->with(['mitra', 'mitra.negara'])
             ->latest('tanggal_awal')
-            ->get();
+            ->paginate(9, ['*'], 'caseStudiesPage');
 
         $caseStudyYears = Kerjasama::query()
             ->publicDokumentasiKegiatan()
@@ -586,13 +595,7 @@ class LandingPage extends Component
                 $query->orderByRaw("COALESCE((SELECT nama_negara FROM master_negara WHERE master_negara.id = mitra.negara_id), 'Indonesia') {$direction}")
                     ->orderBy('nama_mitra', 'asc');
             })
-            ->when($this->mitraSortBy === 'qs_rank', function ($query) {
-                $direction = $this->mitraSortDir === 'desc' ? 'desc' : 'asc';
-                $query->orderByRaw('CASE WHEN qs_rank IS NULL OR qs_rank <= 0 THEN 1 ELSE 0 END ASC')
-                    ->orderBy('qs_rank', $direction)
-                    ->orderBy('nama_mitra', 'asc');
-            })
-            ->when(! in_array($this->mitraSortBy, ['negara', 'qs_rank'], true), function ($query) {
+            ->when($this->mitraSortBy !== 'negara', function ($query) {
                 $direction = $this->mitraSortDir === 'desc' ? 'desc' : 'asc';
                 $query->orderBy('nama_mitra', $direction);
             })

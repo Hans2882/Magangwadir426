@@ -215,10 +215,7 @@ class ListMitras extends ListRecords
                     ->formatStateUsing(fn ($state) => $state ? '#' . $state : '-')
                     ->default('-')
                     ->sortable()
-                    ->visible(
-                        fn ($livewire) =>
-                            $livewire->isMahasiswaUser() && $livewire->activeTab === 'luar_negeri'
-                    ),
+                    ->visible(false),
 
                 Tables\Columns\TextColumn::make('telepon')
                     ->label('No. Telepon')

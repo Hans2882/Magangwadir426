@@ -171,7 +171,8 @@ class MitraResource extends Resource
             Forms\Components\TextInput::make('qs_rank')
                 ->label('QS Rank')
                 ->maxLength(50)
-                ->hint('Hanya untuk Mitra Luar Negeri'),
+                ->hint('Hanya untuk Mitra Luar Negeri')
+                ->hidden(),
             Forms\Components\Textarea::make('alamat')
                 ->label('Alamat')
                 ->columnSpanFull(),
@@ -297,7 +298,7 @@ class MitraResource extends Resource
                         ->default('-')
                         ->visible(fn (?Mitra $record): bool => static::canViewContactForRecord($record)),
                     \Filament\Infolists\Components\TextEntry::make('qs_rank')->label('QS Rank')->default('-')
-                        ->visible(fn ($record) => $record->negara_id >= 1),
+                        ->visible(false),
                     \Filament\Infolists\Components\TextEntry::make('alamat')
                         ->label('Alamat')
                         ->default('-')
