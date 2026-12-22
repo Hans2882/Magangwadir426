@@ -105,6 +105,12 @@ class ListIAs extends ListRecords
                 ->color('primary')
                 ->url(fn (): string => \App\Filament\Pages\TambahDokumenBaru::getUrl()),
 
+            Action::make('tambah_press_release')
+                ->label('Tambah Press Release')
+                ->icon('heroicon-o-newspaper')
+                ->color('info')
+                ->url(fn (): string => \App\Filament\Pages\TambahPressRelease::getUrl()),
+
             Actions\CreateAction::make()
                 ->label('Tambah Manual IA')
                 ->color('gray')

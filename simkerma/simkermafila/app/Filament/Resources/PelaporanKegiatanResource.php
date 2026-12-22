@@ -32,6 +32,8 @@ class PelaporanKegiatanResource extends Resource
 
     protected static ?int $navigationSort = 7;
 
+    protected static bool $shouldRegisterNavigation = false;
+
     public static function canViewAny(): bool
     {
         return true;
@@ -212,7 +214,7 @@ class PelaporanKegiatanResource extends Resource
                     }
                 })
                 ->dehydrated(fn ($get) => (int) $get('jenis_dokumen_id') === 9)
-                ->helperText('Masukkan tautan URL publikasi berita, lalu gunakan tombol Auto-Fill via AI untuk mengisi form otomatis.')
+                ->helperText('Tempel URL berita, lalu klik Ambil dari Tautan jika ingin mengisi otomatis.')
                 ->columnSpanFull(),
 
             // Berkas Case Study: visible and required only if jenis_dokumen_id == 8

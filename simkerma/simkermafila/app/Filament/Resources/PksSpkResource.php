@@ -42,7 +42,7 @@ class PksSpkResource extends Resource
 
     protected static ?string $slug = 'data-moa-loc-pks-spk';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 3;
 
     public static function canViewAny(): bool
     {
@@ -688,6 +688,12 @@ class PksSpkResource extends Resource
                             TextEntry::make('judul')
                                 ->label('Judul Kegiatan')
                                 ->url(function ($record) {
+                                    if ((int) $record->jenis_dokumen_id === 9) {
+                                        return \App\Filament\Resources\IaResource::getUrl(
+                                            'view',
+                                            ['record' => $record]
+                                        );
+                                    }
                                     return PelaporanKegiatanResource::getUrl(
                                         'view',
                                         ['record' => $record]

@@ -41,10 +41,10 @@ class KerjasamasRelationManager extends RelationManager
         if (in_array($jenisId, [3, 5, 6]) && PksSpkResource::canViewAny() && PksSpkResource::canView($record)) {
             return PksSpkResource::getUrl('view', ['record' => $record]);
         }
-        if ($jenisId == 4 && IaResource::canViewAny() && IaResource::canView($record)) {
+        if (in_array($jenisId, [4, 9]) && IaResource::canViewAny() && IaResource::canView($record)) {
             return IaResource::getUrl('view', ['record' => $record]);
         }
-        if (in_array($jenisId, [8, 9]) && PelaporanKegiatanResource::canViewAny() && PelaporanKegiatanResource::canView($record)) {
+        if ($jenisId == 8 && PelaporanKegiatanResource::canViewAny() && PelaporanKegiatanResource::canView($record)) {
             return PelaporanKegiatanResource::getUrl('view', ['record' => $record]);
         }
 

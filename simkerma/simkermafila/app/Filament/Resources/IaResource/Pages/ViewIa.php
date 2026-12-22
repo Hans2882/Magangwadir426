@@ -14,8 +14,10 @@ class ViewIa extends ViewRecord
     {
         return [
 
-            \Filament\Actions\EditAction::make(),
-            \Filament\Actions\DeleteAction::make(),
+            \Filament\Actions\EditAction::make()
+                ->visible(fn (): bool => static::getResource()::canEdit($this->record)),
+            \Filament\Actions\DeleteAction::make()
+                ->visible(fn (): bool => static::getResource()::canDelete($this->record)),
         ];
     }
 

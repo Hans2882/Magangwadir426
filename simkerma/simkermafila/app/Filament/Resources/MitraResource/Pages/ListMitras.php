@@ -152,8 +152,11 @@ class ListMitras extends ListRecords
         parent::updatedActiveTab();
 
         if ($this->activeTab !== 'luar_negeri') {
-            data_forget($this->tableFilters, 'negara');
-            data_forget($this->tableDeferredFilters, 'negara');
+            $this->tableFilters['negara'] = ['value' => null];
+            $this->tableDeferredFilters['negara'] = ['value' => null];
+        } else {
+            $this->tableFilters['negara'] ??= ['value' => null];
+            $this->tableDeferredFilters['negara'] ??= ['value' => null];
         }
 
         unset($this->cachedSchemas['tableFiltersForm']);
@@ -318,9 +321,10 @@ class ListMitras extends ListRecords
                     ->searchable()
                     ->preload()
                     ->optionsLimit(300)
-                    ->visible(
-                        fn ($livewire) =>
-                            $livewire->activeTab === 'luar_negeri'
+                    ->modifyFormFieldUsing(
+                        fn ($field) => $field->visible(
+                            fn ($livewire) => $livewire->activeTab === 'luar_negeri'
+                        )
                     ),
 
                 /*
