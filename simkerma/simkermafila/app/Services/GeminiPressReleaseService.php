@@ -140,7 +140,7 @@ class GeminiPressReleaseService
                 . "- nama_kota: string or null (city or kabupaten)\n"
                 . "- nama_negara: string or null (default 'Indonesia')\n"
                 . "- kategori_id: integer or null from [{$kategoriMap}] (null if no external partner; 1=Industri: PT/CV/UMKM/swasta non-IT, 2=Lembaga Masyarakat: yayasan/asosiasi/komunitas/LSP/kursus/sekolah atau kampus swasta DN, 3=Lembaga Internasional: kampus atau lembaga luar negeri/multilateral, 4=Lembaga Pemerintah: kementerian/dinas/pemda/BUMN/BUMD/RSUD/SMA-SMK-PTN negeri DN, 5=Start-up: perusahaan IT/software/digital/startup)\n"
-                . "- bidang_id: integer or null from [{$bidangMap}]\n"
+                . "- bidang_id: integer or null from [{$bidangMap}] (15=training from industry/company partner to Polinema; 16=training from Polinema to partner; 28=competency certification exam; 29=explicitly titled 'Short Course' or brief standalone academic course)\n"
                 . "- jenis: 'Dalam Negeri' or 'Luar Negeri' (based on partner location, NOT words like 'Internasional')\n"
                 . "- prodis: array of strings (Prodi names only, D-IV/D4->'Sarjana Terapan', D-III->'D3', S-I->'S1')\n"
                 . "- jurusans: array of strings (Jurusan names if mentioned, else [])\n";
@@ -172,7 +172,7 @@ class GeminiPressReleaseService
             . "- alamat_mitra,nama_provinsi,nama_kota: str (from text or known location)\n"
             . "- nama_negara: str (default 'Indonesia')\n"
             . "- kategori_id: int from [{$kategoriMap}] (null if no external partner; 1=Industri: PT/CV/UMKM/swasta non-IT, 2=Lembaga Masyarakat: yayasan/asosiasi/komunitas/LSP/kursus/sekolah atau kampus swasta DN, 3=Lembaga Internasional: kampus atau lembaga luar negeri/multilateral, 4=Lembaga Pemerintah: kementerian/dinas/pemda/BUMN/BUMD/RSUD/SMA-SMK-PTN negeri DN, 5=Start-up: perusahaan IT/software/digital/startup)\n"
-            . "- bidang_id: int from [{$bidangMap}]\n"
+            . "- bidang_id: int from [{$bidangMap}] (15=training from industry/company partner to Polinema; 16=training from Polinema to partner; 28=competency certification exam; 29=explicitly titled 'Short Course' or brief standalone academic course)\n"
             . "- jenis: 'Dalam Negeri'|'Luar Negeri'\n"
             . "- prodis: str[] (Prodi names only, D-IV/D4->'Sarjana Terapan', D-III->'D3', S-I->'S1')\n"
             . "- jurusans: str[] (Jurusan names if mentioned)\n";
