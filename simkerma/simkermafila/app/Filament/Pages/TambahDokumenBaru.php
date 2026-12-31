@@ -491,7 +491,8 @@ class TambahDokumenBaru extends Page implements HasForms
                             ->required()
                             ->live()
                             ->afterStateUpdated(function ($state, callable $set, callable $get) {
-                                if ((int) $get('jenis_dokumen_id') === 4 && !empty($state) && empty($get('tanggal_akhir'))) {
+                                $jenisId = (int) $get('jenis_dokumen_id');
+                                if (in_array($jenisId, [1, 4], true) && !empty($state) && empty($get('tanggal_akhir'))) {
                                     try {
                                         $raw = trim((string) $state);
                                         if (preg_match('/^(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})$/', $raw, $m)) {
@@ -501,7 +502,8 @@ class TambahDokumenBaru extends Page implements HasForms
                                         } else {
                                             $c = \Carbon\Carbon::parse($raw);
                                         }
-                                        $set('tanggal_akhir', $c->addYear()->format('Y-m-d'));
+                                        $years = $jenisId === 1 ? 5 : 1;
+                                        $set('tanggal_akhir', $c->addYears($years)->format('Y-m-d'));
                                     } catch (\Throwable $e) {}
                                 }
                             }),
@@ -509,9 +511,11 @@ class TambahDokumenBaru extends Page implements HasForms
                         Forms\Components\DatePicker::make('tanggal_akhir')
                             ->label('Tanggal Berakhir')
                             ->required()
-                            ->helperText(fn (Get $get) => (int) $get('jenis_dokumen_id') === 4
-                                ? 'Untuk IA, jika berkas tidak menyebutkan tanggal berakhir, otomatis berlaku 1 tahun dari tanggal berlaku.'
-                                : 'Tanggal berakhirnya masa berlaku dokumen kerjasama.'),
+                            ->helperText(fn (Get $get) => match ((int) $get('jenis_dokumen_id')) {
+                                4 => 'Untuk IA, jika berkas tidak menyebutkan tanggal berakhir, otomatis berlaku 1 tahun dari tanggal berlaku.',
+                                1 => 'Untuk MoU, jika berkas tidak menyebutkan tanggal berakhir, otomatis berlaku 5 tahun dari tanggal berlaku.',
+                                default => 'Tanggal berakhirnya masa berlaku dokumen kerjasama.',
+                            }),
 
                         Forms\Components\Select::make('jenis_pengajuan')
                             ->label('Jenis Pengajuan')
@@ -663,12 +667,16 @@ class TambahDokumenBaru extends Page implements HasForms
             } catch (\Throwable $e) {}
         }
 
-        // Tentukan tanggal akhir jika IA kosong
+        // Tentukan tanggal akhir jika IA (+1 tahun) atau MoU (+5 tahun) kosong
         $tanggalAkhir = $data['tanggal_akhir'] ?? null;
-        if ((int) $data['jenis_dokumen_id'] === 4 && empty($tanggalAkhir) && !empty($data['tanggal_awal'])) {
-            try {
-                $tanggalAkhir = \Carbon\Carbon::parse($data['tanggal_awal'])->addYear()->format('Y-m-d');
-            } catch (\Throwable $e) {}
+        if (empty($tanggalAkhir) && !empty($data['tanggal_awal'])) {
+            $jenisId = (int) $data['jenis_dokumen_id'];
+            if ($jenisId === 4 || $jenisId === 1) {
+                try {
+                    $years = $jenisId === 1 ? 5 : 1;
+                    $tanggalAkhir = \Carbon\Carbon::parse($data['tanggal_awal'])->addYears($years)->format('Y-m-d');
+                } catch (\Throwable $e) {}
+            }
         }
 
         // Siapkan atribut record Kerjasama

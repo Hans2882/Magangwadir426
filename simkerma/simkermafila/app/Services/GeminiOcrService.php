@@ -456,7 +456,7 @@ class GeminiOcrService
                 . "- nomor_dokumen_polinema: string or null (1st doc number at top, usually contains PL2, or Surat Tugas)\n"
                 . "- nomor_dokumen_mitra: string or null (2nd doc number for partner; null for reports)\n"
                 . "- tanggal_awal: YYYY-MM-DD or null (start/signing/activity date)\n"
-                . "- tanggal_akhir: YYYY-MM-DD or null (explicit end date or calculated from duration clause e.g. 'selama 5 tahun'; if none: IA=+1 year from tanggal_awal, others=null)\n"
+                . "- tanggal_akhir: YYYY-MM-DD or null (explicit end date or calculated from duration clause e.g. 'selama 5 tahun'; if none: IA=+1 year, MoU=+5 years from tanggal_awal, others=null)\n"
                 . "- judul: string or null (subject after 'TENTANG', or activity title)\n"
                 . "- nama_mitra: string or null (official partner entity name from header 'ANTARA ... DAN ...' without extra city suffix, NOT Politeknik Negeri Malang, NOT person/signatory/ketua name)\n"
                 . "- alamat_mitra: string or null (partner address)\n"
@@ -470,7 +470,7 @@ class GeminiOcrService
                 . "- bidang_id: integer from [{$bidangMap}] (distinguish overlapping training types: 15=Pelatihan dari Dunia Kerja when an industry/company partner delivers a Training Program/vocational skills training to Polinema students/staff; 16=Pelatihan Kepada dunia Kerja when Polinema delivers training to partner; 28=Sertifikat Kompetensi when main scope is competency assessment/certification exam; 29=Short Course only when explicitly titled 'Short Course' or a brief standalone non-company academic course)\n"
                 . "- jenis_dokumen_id: integer (1:MoU/Nota Kesepahaman, 2:MoA, 3:PKS/Perjanjian Kerja Sama/Kerjasama, 4:IA/Implementation Arrangement, 5:SPK/Surat Perjanjian Kerja, 6:LoC/Letter of Collaboration, 7:LoI/Letter of Intent)\n"
                 . "- jenis: 'Dalam Negeri' or 'Luar Negeri' (based on partner physical location/country, NOT words like 'Internasional' in title)\n"
-                . "- prodis: array of strings (Program Studi names only, preserve D3 vs D4/Sarjana Terapan and campus suffix e.g. Kediri/Lumajang/Pamekasan, normalize D-IV/D4->'Sarjana Terapan', D-III->'D3')\n"
+                . "- prodis: array of strings (Program Studi names only; translate English program names to official Indonesian Polinema names e.g. 'Informatics Technology'->'Teknik Informatika', 'Industrial Chemical Engineering'->'Teknologi Kimia Industri', 'Management Accounting'->'Akuntansi Manajemen'; preserve D3 vs D4/Sarjana Terapan and campus suffix e.g. Kediri/Lumajang/Pamekasan; normalize D-IV/D4->'Sarjana Terapan', D-III->'D3')\n"
                 . "- jurusans: array of strings (Jurusan names only if explicitly stated, else [])\n";
 
             if ($filename !== '') {
@@ -484,7 +484,7 @@ class GeminiOcrService
             . "- nomor_dokumen_polinema: str (1st doc number at top, usually has PL2, or Surat Tugas)\n"
             . "- nomor_dokumen_mitra: str (2nd doc number for partner; null for reports)\n"
             . "- tanggal_awal: YYYY-MM-DD (start/signing/activity date)\n"
-            . "- tanggal_akhir: YYYY-MM-DD (find explicit end date or calculate from duration clause e.g. 'selama 5 tahun' from tanggal_awal; if none: IA=+1 year, others=null)\n"
+            . "- tanggal_akhir: YYYY-MM-DD (find explicit end date or calculate from duration clause e.g. 'selama 5 tahun' from tanggal_awal; if none: IA=+1 year, MoU=+5 years, others=null)\n"
             . "- judul: str (subject after 'TENTANG', or activity title)\n"
             . "- nama_mitra: str (partner org name)\n"
             . "- alamat_mitra,nama_kota,nama_provinsi,nama_negara: str (from doc, else official HQ knowledge)\n"
@@ -494,7 +494,7 @@ class GeminiOcrService
             . "- bidang_id: int from [{$bidangMap}] (15=Training Program/vocational training from industry/company partner to Polinema; 16=training from Polinema to partner; 28=competency certification exam; 29=explicitly titled 'Short Course' or brief standalone academic course)\n"
             . "- jenis_dokumen_id: int (1:MoU/Nota Kesepahaman, 2:MoA, 3:PKS/Perjanjian Kerja Sama/Kerjasama, 4:IA/Implementation Arrangement, 5:SPK/Surat Perjanjian Kerja, 6:LoC/Letter of Collaboration, 7:LoI/Letter of Intent)\n"
             . "- jenis: 'Dalam Negeri'|'Luar Negeri'\n"
-            . "- prodis: str[] (Program Studi names only, keep campus suffix e.g. Kediri/Lumajang/Pamekasan if written, normalize D-IV/D4->'Sarjana Terapan', D-III->'D3')\n"
+            . "- prodis: str[] (Program Studi names only; translate English names to Indonesian Polinema names; keep campus suffix e.g. Kediri/Lumajang/Pamekasan if written; normalize D-IV/D4->'Sarjana Terapan', D-III->'D3')\n"
             . "- jurusans: str[] (Jurusan names if explicitly stated)\n";
 
         if ($filename !== '') {
@@ -1035,6 +1035,7 @@ class GeminiOcrService
                     $detectedDocId = !empty($data['jenis_dokumen_id']) ? (int) $data['jenis_dokumen_id'] : null;
                     $detectedCategory = !empty($data['detected_category']) ? trim((string) $data['detected_category']) : null;
                     $isDetectedAsIa = ($detectedDocId === 4) || (strtoupper((string) $detectedCategory) === 'IA');
+                    $isDetectedAsMou = ($detectedDocId === 1) || (strtoupper((string) $detectedCategory) === 'MOU');
 
                     $normalizedPolNum = $service->normalizePolinemaDocNumber($data['nomor_dokumen_polinema'] ?? null);
                     if (!empty($normalizedPolNum)) $set('nomor_dokumen_polinema', $normalizedPolNum);
@@ -1079,13 +1080,14 @@ class GeminiOcrService
                         }
                     } elseif ($computedEndFromDuration !== null) {
                         $set('tanggal_akhir', $computedEndFromDuration);
-                    } elseif ($isDetectedAsIa && !empty($data['tanggal_awal'])) {
-                        // Jika di dokumen IA tidak tertera tanggal akhir maupun durasi, gunakan fallback standar 1 tahun
+                    } elseif (($isDetectedAsIa || $isDetectedAsMou) && !empty($data['tanggal_awal'])) {
+                        // Fallback standar bila tidak ada tanggal akhir maupun durasi tertulis: IA +1 tahun, MoU +5 tahun
+                        $fallbackYears = $isDetectedAsMou ? 5 : 1;
                         if ($parsedAwal) {
-                            $set('tanggal_akhir', $parsedAwal->copy()->addYear()->format('Y-m-d'));
+                            $set('tanggal_akhir', $parsedAwal->copy()->addYears($fallbackYears)->format('Y-m-d'));
                         } else {
                             try {
-                                $set('tanggal_akhir', \Carbon\Carbon::parse($data['tanggal_awal'])->addYear()->format('Y-m-d'));
+                                $set('tanggal_akhir', \Carbon\Carbon::parse($data['tanggal_awal'])->addYears($fallbackYears)->format('Y-m-d'));
                             } catch (\Throwable $e) {}
                         }
                     }
@@ -1380,7 +1382,7 @@ class GeminiOcrService
      */
     private function matchProgramStudi(string $rawName, \Illuminate\Support\Collection $allProdis): ?\App\Models\MasterProgramStudi
     {
-        $normInput = $this->normalizeAcademicUnitName($rawName);
+        $normInput = $this->translateEnglishProdiName($this->normalizeAcademicUnitName($rawName));
         if ($normInput === '') {
             return null;
         }
@@ -1525,6 +1527,80 @@ class GeminiOcrService
 
         $text = preg_replace('/[^a-z0-9\s]/u', ' ', $text);
         return trim((string) preg_replace('/\s+/u', ' ', $text));
+    }
+
+    /**
+     * Translate common English Polinema study program names into normalized Indonesian equivalents.
+     */
+    private function translateEnglishProdiName(string $normalizedName): string
+    {
+        if ($normalizedName === '') {
+            return '';
+        }
+
+        // Longest phrases first to avoid partial shadowing (e.g. "management accounting" before "accounting")
+        $aliases = [
+            '/\benglish for professional business communication\b/u' => 'bahasa inggris untuk komunikasi bisnis dan profesional',
+            '/\benglish for business and professional communication\b/u' => 'bahasa inggris untuk komunikasi bisnis dan profesional',
+            '/\benglish for business communication\b/u' => 'bahasa inggris untuk komunikasi bisnis dan profesional',
+            '/\benglish for tourism industry\b/u' => 'bahasa inggris untuk industri pariwisata',
+            '/\bproduction and maintenance mechanical engineering\b/u' => 'teknik mesin produksi dan perawatan',
+            '/\bmechanical engineering production and maintenance\b/u' => 'teknik mesin produksi dan perawatan',
+            '/\bapplied manufacturing engineering technology\b/u' => 'terapan rekayasa teknologi manufaktur',
+            '/\broad and bridge construction engineering technology\b/u' => 'teknologi rekayasa konstruksi jalan dan jembatan',
+            '/\bconstruction engineering management\b/u' => 'manajemen rekayasa konstruksi',
+            '/\bdigital telecommunication networks? engineering\b/u' => 'teknik jaringan telekomunikasi digital',
+            '/\bdigital telecommunication networks?\b/u' => 'teknik jaringan telekomunikasi digital',
+            '/\barchives and information records management\b/u' => 'pengelolaan arsip dan rekaman informasi',
+            '/\bapplied accounting information systems?\b/u' => 'terapan sistem informasi akuntansi',
+            '/\bapplied information technology engineering\b/u' => 'terapan rekayasa teknologi informasi',
+            '/\bapplied chemical engineering optimization\b/u' => 'terapan optimasi rekayasa kimia',
+            '/\bapplied electrical engineering\b/u' => 'terapan teknik elektro',
+            '/\bindustrial chemical engineering\b/u' => 'teknologi kimia industri',
+            '/\bchemical industry technology\b/u' => 'teknologi kimia industri',
+            '/\bautomotive electronics? engineering\b/u' => 'teknik otomotif elektronik',
+            '/\bautomotive engineering technology\b/u' => 'teknologi rekayasa otomotif',
+            '/\baircraft maintenance technology\b/u' => 'teknologi pemeliharaan pesawat udara',
+            '/\btelecommunication engineering\b/u' => 'teknik telekomunikasi',
+            '/\belectrical power systems?\b/u' => 'sistem kelistrikan',
+            '/\bbusiness information systems?\b/u' => 'sistem informasi bisnis',
+            '/\btourism travel business\b/u' => 'usaha perjalanan wisata',
+            '/\binformatics technology\b/u' => 'teknik informatika',
+            '/\binformatics engineering\b/u' => 'teknik informatika',
+            '/\binformation technology\b/u' => 'teknik informatika',
+            '/\binformatics management\b/u' => 'manajemen informatika',
+            '/\bmanagement accounting\b/u' => 'akuntansi manajemen',
+            '/\bmarketing management\b/u' => 'manajemen pemasaran',
+            '/\bbusiness administration\b/u' => 'administrasi bisnis',
+            '/\bmechanical engineering\b/u' => 'teknik mesin',
+            '/\belectronics? engineering\b/u' => 'teknik elektronika',
+            '/\belectrical engineering\b/u' => 'teknik listrik',
+            '/\bchemical engineering\b/u' => 'teknik kimia',
+            '/\bcivil engineering\b/u' => 'teknik sipil',
+            '/\bmining technology\b/u' => 'teknologi pertambangan',
+            '/\bfinancial management\b/u' => 'keuangan',
+            '/\bfinance\b/u' => 'keuangan',
+            '/\baccounting\b/u' => 'akuntansi',
+        ];
+
+        $translated = $normalizedName;
+        foreach ($aliases as $pattern => $replacement) {
+            $translated = (string) preg_replace($pattern, $replacement, $translated);
+        }
+
+        // Preserve D3 Informatics Technology -> D3 Teknologi Informasi when campus is Lumajang
+        if (str_contains($translated, 'd3') && str_contains($translated, 'lumajang') && str_contains($translated, 'teknik informatika')) {
+            $translated = str_replace('teknik informatika', 'teknologi informasi', $translated);
+        }
+
+        // Preserve D3 Electrical Engineering vs D4 Sistem Kelistrikan vs S2 Applied Electrical Engineering
+        if (str_contains($translated, 's2') && str_contains($translated, 'teknik listrik')) {
+            $translated = str_replace('teknik listrik', 'terapan teknik elektro', $translated);
+        } elseif (str_contains($translated, 'sarjana terapan') && str_contains($translated, 'teknik listrik')) {
+            $translated = str_replace('teknik listrik', 'sistem kelistrikan', $translated);
+        }
+
+        return trim((string) preg_replace('/\s+/u', ' ', $translated));
     }
 
     private function detectBranchCampus(string $normalizedName): ?string
