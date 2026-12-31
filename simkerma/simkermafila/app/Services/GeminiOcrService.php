@@ -637,6 +637,28 @@ class GeminiOcrService
     }
 
     /**
+     * Deterministically refine overlapping training bidang_id when smaller models
+     * (e.g. Qwen 9B) mislabel a Training Program as Short Course (29).
+     */
+    public function resolveBidangId(?int $aiBidangId, ?string $judul, string $rawOcrText = ''): ?int
+    {
+        if ($aiBidangId === 29) {
+            $combined = trim((string) ($judul ?? '') . "\n" . $rawOcrText);
+            $hasExplicitShortCourse = (bool) preg_match('/\bshort\s+courses?\b/i', $combined);
+            $hasTrainingProgram = (bool) preg_match(
+                '/\b(training\s+program|skills?\s+training|vocational\s+skills?\s+training|pelatihan\s+(kerja|keterampilan|vokasi|industri))\b/i',
+                $combined
+            );
+
+            if (! $hasExplicitShortCourse && $hasTrainingProgram) {
+                return 15; // Pelatihan dari Dunia Kerja
+            }
+        }
+
+        return $aiBidangId;
+    }
+
+    /**
      * Resolve and normalize an activity documentation/evidence URL from AI output or raw OCR text.
      */
     public function resolveActivityProofLink(?string $aiUrl, string $rawOcrText = ''): ?string
@@ -1070,7 +1092,13 @@ class GeminiOcrService
 
                     if (!empty($data['judul'])) $set('judul', $data['judul']);
                     // Input bukti_kegiatan sementara dinonaktifkan sehingga tidak di-autofill ke form.
-                    if (!empty($data['bidang_id'])) $set('bidang_id', $data['bidang_id']);
+                    $rawTextForBidang = (string) ($localResult['text'] ?? '');
+                    $resolvedBidangId = $service->resolveBidangId(
+                        !empty($data['bidang_id']) ? (int) $data['bidang_id'] : null,
+                        $data['judul'] ?? null,
+                        $rawTextForBidang
+                    );
+                    if (!empty($resolvedBidangId)) $set('bidang_id', $resolvedBidangId);
 
                     $user = \Illuminate\Support\Facades\Auth::user();
                     $isDosenUser = (bool) $user?->isDosen();
